@@ -32,12 +32,14 @@ router.callback_query.filter(IsAgent())
 
 
 class AddFlow(StatesGroup):
+    deal = State()
     type = State()
     district = State()
     rooms = State()
     area = State()
     floor = State()
     price = State()
+    rent_terms = State()
     landmark = State()
     description = State()
     owner = State()
@@ -56,9 +58,16 @@ def _num(text: str | None) -> float | None:
 @router.message(F.text == B_ADD)
 async def add_start(msg: Message, state: FSMContext):
     await state.clear()
-    await state.set_state(AddFlow.type)
+    await state.set_state(AddFlow.deal)
     await msg.answer("Yangi e'lon. Istalgan payt «✖️ Bekor qilish» bilan to'xtatish mumkin.", reply_markup=cancel_kb())
-    await msg.answer("Turi:", reply_markup=ikb([[(v, f"ad:type:{k}")] for k, v in catalog.TYPE_LABELS.items()]))
+    await msg.answer("Bitim turi:", reply_markup=ikb([[("🏷 Sotuv", "ad:deal:sale"), ("🔑 Ijara", "ad:deal:rent")]]))
+
+
+@router.callback_query(AddFlow.deal, F.data.startswith("ad:deal:"))
+async def add_deal(cb: CallbackQuery, state: FSMContext):
+    await state.update_data(deal=cb.data.split(":")[2])
+    await state.set_state(AddFlow.type)
+    await cb.message.edit_text("Turi:", reply_markup=ikb([[(v, f"ad:type:{k}")] for k, v in catalog.TYPE_LABELS.items()]))
 
 
 @router.callback_query(AddFlow.type, F.data.startswith("ad:type:"))
@@ -107,7 +116,7 @@ async def add_area(msg: Message, state: FSMContext):
         await state.set_state(AddFlow.floor)
         return await msg.answer("Qavat / umumiy qavatlar: masalan «4/9»")
     await state.set_state(AddFlow.price)
-    await msg.answer("Narx ($): masalan «85000»")
+    await msg.answer(price_prompt(data))
 
 
 @router.message(AddFlow.floor)
@@ -119,15 +128,35 @@ async def add_floor(msg: Message, state: FSMContext):
         return await msg.answer("Ko'rinishi: 4/9")
     await state.update_data(floor=f, floors_total=total)
     await state.set_state(AddFlow.price)
-    await msg.answer("Narx ($): masalan «85000»")
+    await msg.answer(price_prompt(await state.get_data()))
+
+
+def price_prompt(data: dict) -> str:
+    if data.get("deal") == "rent":
+        return "Oylik ijara narxi ($): masalan «450»"
+    return "Narx ($): masalan «85000»"
 
 
 @router.message(AddFlow.price)
 async def add_price(msg: Message, state: FSMContext):
     price = _num(msg.text)
-    if not price or price < 1000:
-        return await msg.answer("Narxni dollarda kiriting, masalan 85000")
+    rent = (await state.get_data()).get("deal") == "rent"
+    if not price or price < (30 if rent else 1000):
+        return await msg.answer(price_prompt(await state.get_data()))
     await state.update_data(price_usd=int(price))
+    if rent:
+        await state.set_state(AddFlow.rent_terms)
+        return await msg.answer("Depozit ($) va minimal muddat (oy): masalan «450 / 6».\nDepozit yo'q bo'lsa: «0 / 3»")
+    await state.set_state(AddFlow.landmark)
+    await msg.answer("Mo'ljal (saytda ochiq ko'rinadi): masalan «Novza metrosi yonida»")
+
+
+@router.message(AddFlow.rent_terms, F.text)
+async def add_rent_terms(msg: Message, state: FSMContext):
+    parts = [_num(x) for x in msg.text.replace("oy", "").split("/")]
+    if len(parts) != 2 or any(x is None or x < 0 for x in parts) or parts[1] > 60:
+        return await msg.answer("Ko'rinishi: «450 / 6» (depozit $ / oy)")
+    await state.update_data(deposit_usd=int(parts[0]), min_term_months=int(parts[1]) or None)
     await state.set_state(AddFlow.landmark)
     await msg.answer("Mo'ljal (saytda ochiq ko'rinadi): masalan «Novza metrosi yonida»")
 
@@ -193,22 +222,51 @@ async def add_media_done(cb: CallbackQuery, state: FSMContext):
     if not data.get("photos"):
         return await cb.answer("Kamida bitta rasm kerak", show_alert=True)
     await state.set_state(AddFlow.confirm)
-    p = Property(**{k: data.get(k) for k in (
-        "prop_type", "district", "rooms", "area_m2", "land_sotix", "floor", "floors_total", "price_usd", "landmark",
-        "description")}, status="draft", mortgage=False, price_negotiable=True)
-    p.media = []
-    text = catalog.caption(p, "", with_link=False).replace("🆔 #None", "")
-    await cb.message.answer(f"{text}\n\n🖼 {len(data['photos'])} rasm, 🎬 {len(data.get('videos', []))} video",
-                            reply_markup=ikb([[("✅ Saqlash", "ad:save"), ("✖️ Bekor", "ad:cancel")],
-                                              [("🏦 Ipoteka mumkin", "ad:mortgage")]]))
+    await cb.message.answer(preview_text(data), reply_markup=confirm_kb(data))
     await cb.answer()
 
 
-@router.callback_query(AddFlow.confirm, F.data == "ad:mortgage")
-async def add_mortgage(cb: CallbackQuery, state: FSMContext):
-    m = not (await state.get_data()).get("mortgage", False)
-    await state.update_data(mortgage=m)
-    await cb.answer("Ipoteka: " + ("ha ✅" if m else "yo'q"))
+PROP_FIELDS = ("deal", "prop_type", "district", "rooms", "area_m2", "land_sotix", "floor", "floors_total", "price_usd",
+               "landmark", "description", "deposit_usd", "min_term_months")
+# Tasdiqlash bosqichidagi "ha/yo'q" tugmalar: (kalit, matn, faqat qaysi bitim uchun)
+TOGGLES = [("mortgage", "🏦 Ipoteka mumkin", "sale"), ("furnished", "🛋 Mebel bilan", None),
+           ("utilities_included", "💡 Kommunal narxda", "rent"), ("pets_allowed", "🐾 Uy hayvoni mumkin", "rent")]
+
+
+def _fields(data: dict) -> dict:
+    out = {k: data.get(k) for k in PROP_FIELDS}
+    out["deal"] = out["deal"] or "sale"
+    return out
+
+
+def _draft(data: dict) -> Property:
+    p = Property(**_fields(data), status="draft", price_negotiable=True,
+                 **{k: bool(data.get(k)) for k, _, only in TOGGLES if only in (None, data.get("deal"))})
+    p.media = []
+    return p
+
+
+def preview_text(data: dict) -> str:
+    text = catalog.caption(_draft(data), "", with_link=False).replace("🆔 #None", "")
+    return f"{text}\n\n🖼 {len(data['photos'])} rasm, 🎬 {len(data.get('videos', []))} video"
+
+
+def confirm_kb(data: dict):
+    toggles = [(("✅ " if data.get(k) else "▫️ ") + label, f"ad:tg:{k}")
+               for k, label, only in TOGGLES if only in (None, data.get("deal"))]
+    return ikb([[("✅ Saqlash", "ad:save"), ("✖️ Bekor", "ad:cancel")]] + [toggles[i:i + 2] for i in range(0, len(toggles), 2)])
+
+
+@router.callback_query(AddFlow.confirm, F.data.startswith("ad:tg:"))
+async def add_toggle(cb: CallbackQuery, state: FSMContext):
+    key = cb.data.split(":")[2]
+    data = await state.get_data()
+    if key not in {k for k, _, _ in TOGGLES}:
+        return await cb.answer()
+    data[key] = not data.get(key, False)
+    await state.update_data({key: data[key]})
+    await cb.message.edit_text(preview_text(data), reply_markup=confirm_kb(data))
+    await cb.answer()
 
 
 @router.callback_query(AddFlow.confirm, F.data == "ad:cancel")
@@ -224,9 +282,9 @@ async def add_save(cb: CallbackQuery, state: FSMContext, session: AsyncSession, 
     await state.clear()
     moderate = await cfg("require_moderation") and not agent.is_admin
     p = Property(
-        **{k: data.get(k) for k in ("prop_type", "district", "rooms", "area_m2", "land_sotix", "floor", "floors_total",
-                                    "price_usd", "landmark", "description", "lat", "lng", "owner_name", "owner_phone")},
-        mortgage=bool(data.get("mortgage")), agent_id=agent.id,
+        **_fields(data), **{k: data.get(k) for k in ("lat", "lng", "owner_name", "owner_phone")},
+        **{k: bool(data.get(k)) for k, _, only in TOGGLES if only in (None, data.get("deal", "sale"))},
+        agent_id=agent.id,
         status=PropertyStatus.moderation.value if moderate else PropertyStatus.published.value,
         published_at=None if moderate else datetime.now(UTC),
     )
@@ -246,7 +304,7 @@ async def add_save(cb: CallbackQuery, state: FSMContext, session: AsyncSession, 
         reply_markup=main_menu(True))
     if moderate:
         from nihol.cache import notify
-        await notify(f"🆕 Moderatsiya: <b>#{p.id}</b> {escape(p.title)}, {catalog.money(p.price_usd)} $\n"
+        await notify(f"🆕 Moderatsiya ({catalog.DEAL_LABELS[p.deal]}): <b>#{p.id}</b> {escape(p.title)}, {catalog.price_text(p)}\n"
                      f"Agent: {escape(agent.full_name)}", chat_id=None, buttons=f"mod:{p.id}", to="moderation")
     await cb.answer()
 
@@ -261,7 +319,7 @@ async def my_props(msg: Message, session: AsyncSession, agent: Agent):
     if not rows:
         return await msg.answer("Sizda e'lonlar yo'q. «➕ E'lon qo'shish» ni bosing.")
     await msg.answer("Sizning e'lonlaringiz (holatini o'zgartirish uchun bosing):", reply_markup=ikb(
-        [[(f"{catalog.STATUS_LABELS[p.status]} · #{p.id} {catalog.money(p.price_usd)}$ · {p.district}"[:60],
+        [[(f"{catalog.status_label(p)} · #{p.id} {catalog.price_text(p)} · {p.district}"[:60],
            f"my:{p.id}")] for p in rows]))
 
 
@@ -271,10 +329,12 @@ async def my_prop(cb: CallbackQuery, session: AsyncSession, agent: Agent):
     if not p or (p.agent_id != agent.id and not agent.is_admin):
         return await cb.answer("Ruxsat yo'q", show_alert=True)
     await cb.message.answer(
-        f"#{p.id} {escape(catalog.headline(p))}\nHolati: <b>{catalog.STATUS_LABELS[p.status]}</b>\n"
+        f"#{p.id} {escape(catalog.headline(p))} ({catalog.DEAL_LABELS[p.deal]})\nHolati: <b>{catalog.status_label(p)}</b>\n"
         f"👁 {p.views_count} ko'rish · 📣 kanalda {p.post_count} marta",
-        reply_markup=ikb([[("🟢 Sotuvda", f"ps:{p.id}:published"), ("⏳ Bron", f"ps:{p.id}:reserved")],
-                          [("✅ Sotildi", f"ps:{p.id}:sold"), ("🗄 Arxiv", f"ps:{p.id}:archived")]]))
+        reply_markup=ikb([[("🟢 " + ("Ijarada" if p.is_rent else "Sotuvda"), f"ps:{p.id}:published"),
+                           ("⏳ Bron", f"ps:{p.id}:reserved")],
+                          [("✅ " + ("Ijaraga berildi" if p.is_rent else "Sotildi"), f"ps:{p.id}:sold"),
+                           ("🗄 Arxiv", f"ps:{p.id}:archived")]]))
     await cb.answer()
 
 
@@ -294,7 +354,7 @@ async def prop_status(cb: CallbackQuery, session: AsyncSession, agent: Agent):
         p.sold_at = now
     await session.commit()
     await bump_catalog()
-    await cb.answer(f"Holat: {catalog.STATUS_LABELS[status]}", show_alert=True)
+    await cb.answer(f"Holat: {catalog.status_label(p)}", show_alert=True)
 
 
 # ---------- Moderatsiya (faqat adminlar) ----------

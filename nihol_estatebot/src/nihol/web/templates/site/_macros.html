@@ -8,11 +8,11 @@
     {% else %}
       <div class="ph" aria-hidden="true"></div>
     {% endif %}
-    <span class="badge badge--{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span>
+    <span class="badge badge--{{ p.status }}">{{ status_label(p) }}</span>
     {% if p.media|length > 1 %}<span class="card__count">{{ p.media|length }} 📷</span>{% endif %}
   </div>
   <div class="card__body">
-    <div class="price">{{ money(p.price_usd) }} $</div>
+    <div class="price">{{ price_text(p) }}</div>
     {% if site.usd_rate %}<div class="price-uzs">≈ {{ money(p.price_usd * site.usd_rate) }} so'm</div>{% endif %}
     <h3 class="card__title">{{ headline(p) }}</h3>
     <ul class="chips">

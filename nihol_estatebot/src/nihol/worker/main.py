@@ -180,7 +180,7 @@ async def notify_once() -> None:
 
 async def channel_once() -> None:
     st = await load_all()
-    if not st["channel_autopost"] or not st["channel_id"]:
+    if not st["channel_autopost"] or not (st["channel_id"] or st["channel_rent_id"]):
         return
     now = datetime.now(TZ)
     if WEEKDAYS[now.weekday()] in st["quiet_days"]:
@@ -215,6 +215,8 @@ async def post_slot(slot: str, st: dict) -> None:
                     Property.post_count <= st["repost_max_times"], Property.last_posted_at < repost_before, has_photo)
                 .order_by(Property.last_posted_at.asc()).limit(limit - len(fresh)))).unique().scalars().all()
         for p, kind in [(p, "new") for p in fresh] + [(p, "repost") for p in reposts]:
+            if not channel_for(st, p):  # bu bitim turi uchun kanal ulanmagan
+                continue
             try:
                 msg = await send_to_channel(bot, st, p, kind)
             except TelegramRetryAfter as e:
@@ -225,7 +227,7 @@ async def post_slot(slot: str, st: dict) -> None:
                 await notify(f"⚠️ Kanalga post chiqmadi (#{p.id}): {escape(str(e))[:200]}\n"
                              "Bot kanalda admin ekanini tekshiring.")
                 return
-            s.add(ChannelPost(property_id=p.id, chat_id=str(st["channel_id"]), message_id=msg.message_id,
+            s.add(ChannelPost(property_id=p.id, chat_id=str(channel_for(st, p)), message_id=msg.message_id,
                               kind=kind, slot=slot))
             p.post_count += 1
             p.last_posted_at = datetime.now(UTC)
@@ -234,17 +236,24 @@ async def post_slot(slot: str, st: dict) -> None:
     log.info("slot %s: %d yangi, %d qayta", slot, len(fresh), len(reposts))
 
 
+def channel_for(st: dict, p: Property) -> str | None:
+    """Ijara e'loni ijara kanaliga (sozlanmagan bo'lsa sotuv kanaliga), sotuv — sotuv kanaliga."""
+    if p.deal == "rent":
+        return st["channel_rent_id"] or st["channel_id"]
+    return st["channel_id"]
+
+
 async def send_to_channel(bot: Bot, st: dict, p: Property, kind: str):
     base = get_env().base_url
     text = catalog.caption(p, base)
     if kind == "repost":
-        text = "🔁 <b>Hali sotuvda</b>\n" + text
+        text = ("🔁 <b>Hali ham ijaraga beriladi</b>\n" if p.deal == "rent" else "🔁 <b>Hali sotuvda</b>\n") + text
     rows = []
     if st["bot_username"]:
         rows.append([("📅 Ko'rishga yozilish", f"https://t.me/{st['bot_username']}?start=obj_{p.id}")])
     rows.append([("🌐 Batafsil va barcha rasmlar", f"{base}/uy/{p.id}")])
     cover = p.cover
-    msg = await bot.send_photo(st["channel_id"], photo_input(cover), caption=text, reply_markup=ikb(rows))
+    msg = await bot.send_photo(channel_for(st, p), photo_input(cover), caption=text, reply_markup=ikb(rows))
     await remember_ids([cover], [msg])
     return msg
 
@@ -297,7 +306,7 @@ async def house_once() -> None:
             for ss, user in subs:
                 f = catalog.Filters.from_query(ss.params)
                 for p in new_props:
-                    if _matches(f, p) and await once(f"matched:{user.id}:{p.id}", 86400 * 30):
+                    if catalog.matches(f, p) and await once(f"matched:{user.id}:{p.id}", 86400 * 30):
                         await notify(f"🔔 Siz qidirgan uy chiqdi!\n\n{catalog.caption(p, get_env().base_url)}",
                                      chat_id=user.tg_id)
 
@@ -319,12 +328,6 @@ async def house_once() -> None:
     if usage >= st["disk_alert_percent"] and await once("diskalert", 6 * 3600):
         await notify(f"💾 Disk {usage}% to'ldi! Sotilgan e'lonlar medialarini saqlash muddatini qisqartiring "
                      "yoki diskni kengaytiring.")
-
-
-def _matches(f: catalog.Filters, p: Property) -> bool:
-    return ((not f.type or p.prop_type == f.type) and (not f.district or p.district == f.district)
-            and (not f.rooms or (p.rooms or 0) == f.rooms or (f.rooms >= 4 and (p.rooms or 0) >= 4))
-            and (not f.price_max or p.price_usd <= f.price_max) and (not f.price_min or p.price_usd >= f.price_min))
 
 
 async def main() -> None:

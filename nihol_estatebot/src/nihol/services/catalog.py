@@ -18,9 +18,19 @@ TYPE_LABELS = {
     PropertyType.commercial.value: "Tijorat binosi",
 }
 STATUS_LABELS = {
-    "draft": "Qoralama", "moderation": "Tekshiruvda", "published": "Sotuvda",
-    "reserved": "Bron qilingan", "sold": "Sotildi", "archived": "Arxiv",
+    "draft": "Qoralama", "moderation": "Tekshiruvda", "published": "Faol",
+    "reserved": "Bron qilingan", "sold": "Sotildi / ijaraga berildi", "archived": "Arxiv",
 }
+DEAL_LABELS = {"sale": "Sotuv", "rent": "Ijara"}
+
+
+def status_label(p) -> str:
+    """E'lon holati bitim turiga mos: sotuvda "Sotildi", ijarada "Ijaraga berildi"."""
+    if p.status == "published":
+        return "Ijarada" if p.deal == "rent" else "Sotuvda"
+    if p.status == "sold":
+        return "Ijaraga berildi" if p.deal == "rent" else "Sotildi"
+    return STATUS_LABELS.get(p.status, p.status)
 SORTS = {
     "new": Property.published_at.desc().nulls_last(),
     "cheap": Property.price_usd.asc(),
@@ -31,6 +41,7 @@ SORTS = {
 
 @dataclass
 class Filters:
+    deal: str | None = None           # sale | rent | None (ikkalasi)
     type: str | None = None
     district: str | None = None
     rooms: int | None = None          # 4 = "4 va undan ko'p"
@@ -46,7 +57,9 @@ class Filters:
             return int(v) if v.isdigit() else None
 
         t = q.get("type")
+        d = q.get("deal")
         return cls(
+            deal=d if d in DEAL_LABELS else None,
             type=t if t in TYPE_LABELS else None,
             district=(q.get("district") or None),
             rooms=num("rooms"),
@@ -62,6 +75,8 @@ class Filters:
 
 def _apply(stmt, f: Filters):
     stmt = stmt.where(Property.status.in_(PUBLIC_STATUSES))
+    if f.deal:
+        stmt = stmt.where(Property.deal == f.deal)
     if f.type:
         stmt = stmt.where(Property.prop_type == f.type)
     if f.district:
@@ -75,6 +90,15 @@ def _apply(stmt, f: Filters):
     if f.mortgage:
         stmt = stmt.where(Property.mortgage.is_(True))
     return stmt
+
+
+def matches(f: Filters, p: Property) -> bool:
+    """Obuna (saqlangan qidiruv) yangi e'longa mosmi — _apply bilan bir xil mantiq, xotirada."""
+    return ((not f.deal or p.deal == f.deal) and (not f.type or p.prop_type == f.type)
+            and (not f.district or p.district == f.district)
+            and (not f.rooms or (p.rooms or 0) == f.rooms or (f.rooms >= 4 and (p.rooms or 0) >= 4))
+            and (not f.price_max or p.price_usd <= f.price_max) and (not f.price_min or p.price_usd >= f.price_min)
+            and (not f.mortgage or p.mortgage))
 
 
 async def search(s: AsyncSession, f: Filters, page: int = 1, per_page: int = 12) -> tuple[list[Property], int]:
@@ -93,6 +117,11 @@ async def get_public(s: AsyncSession, prop_id: int) -> Property | None:
 async def add_view(s: AsyncSession, prop_id: int) -> None:
     await s.execute(update(Property).where(Property.id == prop_id).values(views_count=Property.views_count + 1))
     await s.commit()
+
+
+def price_text(p: Property) -> str:
+    """'85 000 $' yoki ijarada '500 $ / oy'."""
+    return f"{money(p.price_usd)} $" + (" / oy" if p.deal == "rent" else "")
 
 
 async def stats(s: AsyncSession) -> dict:
@@ -122,8 +151,13 @@ def headline(p: Property) -> str:
     return f"{' '.join(parts).capitalize()}, {p.district}"
 
 
+def yes_no(v: bool | None, yes: str = "Ha", no: str = "Yo'q") -> str:
+    return yes if v else no
+
+
 def specs(p: Property) -> list[tuple[str, str]]:
-    rows: list[tuple[str, str]] = [("Turi", TYPE_LABELS.get(p.prop_type, p.prop_type)), ("Tuman", p.district)]
+    rows: list[tuple[str, str]] = [("Turi", TYPE_LABELS.get(p.prop_type, p.prop_type)), ("Tuman", p.district),
+                                   ("Bitim", DEAL_LABELS.get(p.deal, p.deal))]
     if p.landmark:
         rows.append(("Mo'ljal", p.landmark))
     if p.rooms:
@@ -138,7 +172,18 @@ def specs(p: Property) -> list[tuple[str, str]]:
         rows.append(("Bino", "Yangi qurilgan" if p.is_new_building else "Ikkilamchi bozor"))
     if p.condition:
         rows.append(("Holati", p.condition))
-    if p.mortgage:
+    if p.furnished is not None:
+        rows.append(("Mebel", yes_no(p.furnished, "Mebel bilan", "Mebelsiz")))
+    if p.deal == "rent":
+        if p.deposit_usd is not None:
+            rows.append(("Depozit", f"{money(p.deposit_usd)} $" if p.deposit_usd else "Yo'q"))
+        if p.min_term_months:
+            rows.append(("Minimal muddat", f"{p.min_term_months} oy"))
+        if p.utilities_included is not None:
+            rows.append(("Kommunal to'lovlar", yes_no(p.utilities_included, "Narxga kiritilgan", "Alohida to'lanadi")))
+        if p.pets_allowed is not None:
+            rows.append(("Uy hayvonlari", yes_no(p.pets_allowed, "Mumkin", "Mumkin emas")))
+    elif p.mortgage:
         rows.append(("Ipoteka", "Mumkin"))
     return rows
 
@@ -147,15 +192,18 @@ def caption(p: Property, site_url: str, with_link: bool = True) -> str:
     """Telegram (bot va kanal) uchun HTML caption. 1024 belgidan oshmaydi."""
     from html import escape
 
-    lines = [f"<b>🏠 {escape(headline(p))}</b>", ""]
-    for k, v in specs(p)[2:]:
+    tag = "🔑 IJARAGA BERILADI" if p.deal == "rent" else "🏷 SOTILADI"
+    lines = [f"<b>{tag}</b>", f"<b>🏠 {escape(headline(p))}</b>", ""]
+    for k, v in specs(p)[3:]:
         lines.append(f"▫️ {k}: <b>{escape(v)}</b>")
-    price = f"💰 <b>{money(p.price_usd)} $</b>"
+    price = f"💰 <b>{price_text(p)}</b>"
     if p.price_negotiable:
         price += " (kelishiladi)"
     lines += ["", price]
     if p.status == "reserved":
         lines.append("⏳ <i>Bron qilingan</i>")
+    if p.status == "sold":
+        lines.insert(0, "✅ <b>" + ("IJARAGA BERILDI" if p.deal == "rent" else "SOTILDI") + "</b>")
     if p.description:
         desc = escape(p.description.strip())
         lines += ["", desc[:400] + ("…" if len(desc) > 400 else "")]

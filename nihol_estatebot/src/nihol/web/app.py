@@ -30,6 +30,7 @@ BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE / "templates")
 templates.env.globals.update(
     money=catalog.money, headline=catalog.headline, slugify=catalog.slugify, specs=catalog.specs,
+    price_text=catalog.price_text, status_label=catalog.status_label, DEAL_LABELS=catalog.DEAL_LABELS,
     TYPE_LABELS=catalog.TYPE_LABELS, STATUS_LABELS=catalog.STATUS_LABELS,
     STAGE_LABELS=STAGE_LABELS, SOURCE_LABELS=SOURCE_LABELS, version=__version__,
 )

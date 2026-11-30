@@ -89,7 +89,7 @@ async def contact(msg: Message):
 # ---------- Katalog ----------
 
 def _list_kb(items: list[Property], page: int, total: int, prefix: str) -> list:
-    rows = [[(f"{catalog.money(p.price_usd)}$ · {catalog.headline(p)}"[:60], f"card:{p.id}")] for p in items]
+    rows = [[(f"{catalog.price_text(p)} · {catalog.headline(p)}"[:60], f"card:{p.id}")] for p in items]
     nav = []
     if page > 1:
         nav.append(("⬅️", f"{prefix}:{page - 1}"))
@@ -116,13 +116,16 @@ async def _show_list(target: Message, s: AsyncSession, f: catalog.Filters, page:
 
 
 @router.message(F.text == B_CATALOG)
-async def catalog_open(msg: Message, session: AsyncSession):
-    await _show_list(msg, session, catalog.Filters(), 1, "cat", edit=False)
+async def catalog_open(msg: Message):
+    await msg.answer("Qaysi e'lonlarni ko'rasiz?", reply_markup=ikb(
+        [[("🏷 Sotuvdagi uylar", "cat:sale:1"), ("🔑 Ijaradagi uylar", "cat:rent:1")]]))
 
 
 @router.callback_query(F.data.startswith("cat:"))
 async def catalog_page(cb: CallbackQuery, session: AsyncSession):
-    await _show_list(cb.message, session, catalog.Filters(), int(cb.data.split(":")[1]), "cat", edit=True)
+    parts = cb.data.split(":")
+    deal, page = (parts[1], int(parts[2])) if len(parts) == 3 else ("sale", int(parts[1]))
+    await _show_list(cb.message, session, catalog.Filters(deal=deal), page, f"cat:{deal}", edit=True)
     await cb.answer()
 
 
@@ -170,20 +173,21 @@ async def favs(msg: Message, session: AsyncSession, user: User):
     if not rows:
         return await msg.answer("Saqlangan e'lonlar yo'q. Kartochkadagi ❤️ tugmasini bosing.")
     await msg.answer("❤️ Saqlanganlar:", reply_markup=ikb(
-        [[(f"{'✅ ' if p.status == 'sold' else ''}{catalog.money(p.price_usd)}$ · {catalog.headline(p)}"[:60],
+        [[(f"{'✅ ' if p.status == 'sold' else ''}{catalog.price_text(p)} · {catalog.headline(p)}"[:60],
            f"card:{p.id}")] for p in rows]))
 
 
 # ---------- Qidiruv (bosqichma-bosqich tugmalar, matn yozish shart emas) ----------
 
 PRICE_STEPS = [40_000, 60_000, 80_000, 100_000, 150_000, 250_000]
+RENT_STEPS = [300, 500, 700, 1000, 1500, 2500]
 
 
 @router.message(F.text == B_SEARCH)
 async def search_start(msg: Message, state: FSMContext):
     await state.update_data(sf={})
-    rows = [[(v, f"sf:type:{k}")] for k, v in catalog.TYPE_LABELS.items()] + [[("Farqi yo'q", "sf:type:")]]
-    await msg.answer("Qanday uy qidiryapsiz?", reply_markup=ikb(rows))
+    await msg.answer("Sotib olmoqchimisiz yoki ijaraga?", reply_markup=ikb(
+        [[("🏷 Sotib olish", "sf:deal:sale"), ("🔑 Ijaraga olish", "sf:deal:rent")]]))
 
 
 @router.callback_query(F.data.startswith("sf:"))
@@ -192,6 +196,9 @@ async def search_step(cb: CallbackQuery, state: FSMContext, session: AsyncSessio
     sf = (await state.get_data()).get("sf", {})
     sf[field] = value
     await state.update_data(sf=sf)
+    if field == "deal":
+        rows = [[(v, f"sf:type:{k}")] for k, v in catalog.TYPE_LABELS.items()] + [[("Farqi yo'q", "sf:type:")]]
+        return await cb.message.edit_text("Qanday uy qidiryapsiz?", reply_markup=ikb(rows))
     if field == "type":
         districts = await cfg("districts")
         rows = [[(d, f"sf:district:{d}") for d in districts[i:i + 2]] for i in range(0, len(districts), 2)]
@@ -201,7 +208,10 @@ async def search_step(cb: CallbackQuery, state: FSMContext, session: AsyncSessio
         rows = [[(f"{r}", f"sf:rooms:{r}") for r in (1, 2, 3)] + [("4+", "sf:rooms:4")], [("Farqi yo'q", "sf:rooms:")]]
         return await cb.message.edit_text("Necha xonali?", reply_markup=ikb(rows))
     if field in ("district", "rooms"):
-        rows = [[(f"{p // 1000}k $ gacha", f"sf:price_max:{p}") for p in PRICE_STEPS[i:i + 3]] for i in (0, 3)]
+        if sf.get("deal") == "rent":
+            rows = [[(f"{p} $/oy gacha", f"sf:price_max:{p}") for p in RENT_STEPS[i:i + 3]] for i in (0, 3)]
+        else:
+            rows = [[(f"{p // 1000}k $ gacha", f"sf:price_max:{p}") for p in PRICE_STEPS[i:i + 3]] for i in (0, 3)]
         rows.append([("Farqi yo'q", "sf:price_max:")])
         return await cb.message.edit_text("Byudjet qancha?", reply_markup=ikb(rows))
     f = catalog.Filters.from_query(sf)

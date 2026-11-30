@@ -137,7 +137,7 @@ async def main():
     # 1) Agent e'lon qo'shadi
     await feed(msg_update(AGENT, "/start"))
     assert any("Xush kelibsiz".lower() in t.lower() for t in texts(AGENT)), texts(AGENT)
-    for u in [msg_update(AGENT, "➕ E'lon qo'shish"), cb_update(AGENT, "ad:type:apartment"),
+    for u in [msg_update(AGENT, "➕ E'lon qo'shish"), cb_update(AGENT, "ad:deal:sale"), cb_update(AGENT, "ad:type:apartment"),
               cb_update(AGENT, "ad:d:Chilonzor"), cb_update(AGENT, "ad:r:3"), msg_update(AGENT, "75,5"),
               msg_update(AGENT, "4/9"), msg_update(AGENT, "85 000"), msg_update(AGENT, "Novza metrosi yonida"),
               msg_update(AGENT, "Evro ta'mir, hujjatlari tayyor"), msg_update(AGENT, "Akmal +998901112233")]:
@@ -145,7 +145,7 @@ async def main():
     for i in range(3):
         await feed(msg_update(AGENT, photo=[{"file_id": f"orig_{i}", "file_unique_id": f"o{i}", "width": 1600, "height": 1200}]))
     await feed(cb_update(AGENT, "ad:media_done"))
-    await feed(cb_update(AGENT, "ad:mortgage"))
+    await feed(cb_update(AGENT, "ad:tg:mortgage"))
     await feed(cb_update(AGENT, "ad:save"))
     async with session_scope() as s:
         p = (await s.execute(select(Property).order_by(Property.id.desc()))).unique().scalars().first()
@@ -215,7 +215,7 @@ async def main():
 
     # 7) Qidiruv + obuna
     await feed(msg_update(CLIENT, "🔍 Qidiruv"))
-    for d in ["sf:type:apartment", "sf:district:Chilonzor", "sf:rooms:3", "sf:price_max:100000", "sub:save"]:
+    for d in ["sf:deal:sale", "sf:type:apartment", "sf:district:Chilonzor", "sf:rooms:3", "sf:price_max:100000", "sub:save"]:
         await feed(cb_update(CLIENT, d))
     async with session_scope() as s:
         assert (await s.execute(select(func.count(SavedSearch.id)))).scalar_one() == 1
@@ -269,6 +269,40 @@ async def main():
     await worker.notify_once()
     assert any("Moderatsiya: test" in t for t in texts(MOD_CHAT)) and any("Lid: test" in t for t in texts(ADMIN_CHAT))
     print("✓ guruh ulash: bot qo'shilganda tugmalar keldi, faqat rahbar uladi, xabarlar to'g'ri guruhga ketdi")
+
+    # 11) Ijara e'loni: depozit, muddat, qulayliklar; ijara kanaliga chiqadi; qidiruvda ajraladi
+    async with session_scope() as s:
+        boss = (await s.execute(select(Agent).where(Agent.tg_id == ADMIN))).scalars().first()
+        boss.set_role("director")
+    await st.save({"channel_rent_id": "@nihol_ijara", "require_moderation": ""})
+    for u in [msg_update(AGENT, "➕ E'lon qo'shish"), cb_update(AGENT, "ad:deal:rent"), cb_update(AGENT, "ad:type:apartment"),
+              cb_update(AGENT, "ad:d:Yunusobod"), cb_update(AGENT, "ad:r:2"), msg_update(AGENT, "54"),
+              msg_update(AGENT, "3/9"), msg_update(AGENT, "450"), msg_update(AGENT, "450 / 6"),
+              msg_update(AGENT, "Megaplanet yonida"), msg_update(AGENT, "Yangi ta'mir, barcha jihozlar bor"),
+              msg_update(AGENT, "-")]:
+        await feed(u)
+    await feed(msg_update(AGENT, photo=[{"file_id": "rent_0", "file_unique_id": "r0", "width": 1600, "height": 1200}]))
+    await feed(cb_update(AGENT, "ad:media_done"))
+    for k in ("furnished", "utilities_included"):
+        await feed(cb_update(AGENT, f"ad:tg:{k}"))
+    assert any("IJARAGA BERILADI" in t and "450 $ / oy" in t and "Depozit" in t for t in texts(AGENT)), texts(AGENT)[-2:]
+    await feed(cb_update(AGENT, "ad:save"))
+    async with session_scope() as s:
+        r = (await s.execute(select(Property).order_by(Property.id.desc()))).unique().scalars().first()
+    assert (r.deal, r.price_usd, r.deposit_usd, r.min_term_months, r.furnished, r.utilities_included, r.pets_allowed,
+            r.mortgage, r.status) == ("rent", 450, 450, 6, True, True, False, False, "published"), r.__dict__
+    await worker.media_once()
+    slot_now = datetime.now(ZoneInfo("Asia/Tashkent"))
+    await kv_delete_prefix("slot:")
+    await st.save({"post_times": f"{slot_now:%H:%M}"})
+    await worker.channel_once()
+    assert any(isinstance(m, SendPhoto) and m.chat_id == "@nihol_ijara" and "IJARAGA" in (m.caption or "") for m in SENT)
+    from nihol.services import catalog as cat
+    async with session_scope() as s:
+        rents, n_rent = await cat.search(s, cat.Filters(deal="rent"))
+        sales, n_sale = await cat.search(s, cat.Filters(deal="sale"))
+    assert r.id in [x.id for x in rents] and r.id not in [x.id for x in sales]
+    print(f"✓ ijara: #{r.id} 450 $/oy, depozit va muddat saqlandi, ijara kanaliga chiqdi, qidiruvda alohida")
     print(f"\nJami Telegram so'rovlari: {len(SENT)}")
     await engine.dispose()
 

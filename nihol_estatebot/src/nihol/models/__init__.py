@@ -172,6 +172,7 @@ class Property(TimestampMixin, Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     status: Mapped[str] = mapped_column(String(16), default=PropertyStatus.draft.value)
+    deal: Mapped[str] = mapped_column(String(8), default="sale", server_default="sale")  # sale | rent
     prop_type: Mapped[str] = mapped_column(String(16))
     district: Mapped[str] = mapped_column(String(64))
     landmark: Mapped[str | None] = mapped_column(String(160))      # ochiq: mo'ljal
@@ -186,9 +187,16 @@ class Property(TimestampMixin, Base):
     floors_total: Mapped[int | None] = mapped_column(Integer)
     is_new_building: Mapped[bool | None] = mapped_column(Boolean)
     condition: Mapped[str | None] = mapped_column(String(32))  # evro, yaxshi, ta'mir talab, karobka
-    price_usd: Mapped[int] = mapped_column(Integer)
+    price_usd: Mapped[int] = mapped_column(Integer)  # sotuv: umumiy narx; ijara: oylik to'lov
     price_negotiable: Mapped[bool] = mapped_column(Boolean, default=True)
     mortgage: Mapped[bool] = mapped_column(Boolean, default=False)
+    furnished: Mapped[bool | None] = mapped_column(Boolean)
+
+    # Ijara shartlari
+    deposit_usd: Mapped[int | None] = mapped_column(Integer)
+    min_term_months: Mapped[int | None] = mapped_column(Integer)
+    utilities_included: Mapped[bool | None] = mapped_column(Boolean)
+    pets_allowed: Mapped[bool | None] = mapped_column(Boolean)
 
     title: Mapped[str] = mapped_column(String(160))
     description: Mapped[str | None] = mapped_column(Text)
@@ -211,7 +219,7 @@ class Property(TimestampMixin, Base):
     )
 
     __table_args__ = (
-        Index("ix_prop_catalog", "status", "prop_type", "district", "price_usd"),
+        Index("ix_prop_catalog", "status", "deal", "prop_type", "district", "price_usd"),
         Index("ix_prop_status_pub", "status", "published_at"),
         Index("ix_prop_rooms", "rooms"),
     )
@@ -223,6 +231,10 @@ class Property(TimestampMixin, Base):
     @property
     def is_public(self) -> bool:
         return self.status in (PropertyStatus.published.value, PropertyStatus.reserved.value)
+
+    @property
+    def is_rent(self) -> bool:
+        return self.deal == "rent"
 
 
 class PropertyMedia(Base):

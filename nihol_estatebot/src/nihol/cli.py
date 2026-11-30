@@ -88,7 +88,9 @@ async def demo() -> None:
     landmarks = ["Metro yaqinida", "Bozor yonida", "Maktab va bog'cha yaqin", "Bosh yo'l bo'yida", "Park yonida"]
     async with session_scope() as s:
         for i in range(24):
-            t = rnd.choice(["apartment"] * 3 + ["house", "land", "commercial"])
+            rent = i % 3 == 2  # har uchinchi e'lon — ijara
+            kinds = ["apartment"] * 4 + ["house", "commercial"] if rent else ["apartment"] * 3 + ["house", "land", "commercial"]
+            t = rnd.choice(kinds)
             rooms = rnd.randint(1, 5) if t in ("apartment", "house") else None
             area = round(rnd.uniform(35, 140), 1) if t != "land" else None
             floors = rnd.randint(4, 16) if t == "apartment" else None
@@ -99,7 +101,11 @@ async def demo() -> None:
                 floor=rnd.randint(1, floors) if floors else None, floors_total=floors,
                 is_new_building=rnd.choice([True, False]) if t == "apartment" else None,
                 condition=rnd.choice(conditions) if t != "land" else None,
-                price_usd=rnd.randrange(32_000, 260_000, 500), mortgage=rnd.random() < .4,
+                deal="rent" if rent else "sale",
+                price_usd=rnd.randrange(250, 2500, 50) if rent else rnd.randrange(32_000, 260_000, 500),
+                mortgage=not rent and rnd.random() < .4, furnished=rnd.random() < .6 if t != "land" else None,
+                deposit_usd=rnd.choice([0, 300, 500]) if rent else None, min_term_months=rnd.choice([3, 6, 12]) if rent else None,
+                utilities_included=rnd.random() < .3 if rent else None, pets_allowed=rnd.random() < .3 if rent else None,
                 title=f"Namunaviy e'lon {i + 1}",
                 description="Yorug', issiq va shinam xonadon. Hujjatlari tayyor.\nKo'rishga oldindan yoziling.",
                 lat=41.29 + rnd.uniform(-.06, .06), lng=69.24 + rnd.uniform(-.08, .08),

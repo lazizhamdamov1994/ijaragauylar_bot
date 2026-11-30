@@ -43,7 +43,7 @@
     </div>
 
     <header class="detail__head">
-      <span class="badge badge--{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span>
+      <span class="badge badge--{{ p.status }}">{{ status_label(p) }}</span>
       <h1>{{ headline(p) }}</h1>
       {% if p.landmark %}<p class="muted">📍 {{ p.landmark }}</p>{% endif %}
     </header>
@@ -69,7 +69,7 @@
 
   <aside class="detail__side">
     <div class="side-card">
-      <div class="price price--xl">{{ money(p.price_usd) }} $</div>
+      <div class="price price--xl">{{ price_text(p) }}</div>
       {% if site.usd_rate %}<div class="price-uzs">≈ {{ money(p.price_usd * site.usd_rate) }} so'm</div>{% endif %}
       {% if p.price_negotiable %}<p class="muted tiny">Narx kelishiladi</p>{% endif %}
       {% if p.area_m2 %}<p class="muted tiny">1 m² ≈ {{ money((p.price_usd / p.area_m2)|round|int) }} $</p>{% endif %}
