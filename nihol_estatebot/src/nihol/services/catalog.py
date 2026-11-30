@@ -188,26 +188,96 @@ def specs(p: Property) -> list[tuple[str, str]]:
     return rows
 
 
-def caption(p: Property, site_url: str, with_link: bool = True) -> str:
-    """Telegram (bot va kanal) uchun HTML caption. 1024 belgidan oshmaydi."""
-    from html import escape
+def _tag(text: str) -> str:
+    """Heshteg uchun: bo'sh joy va tutuq belgilarsiz."""
+    return "#" + re.sub(r"[^\w]", "", text.replace("'", "").replace("ʻ", "").replace("’", ""))
 
-    tag = "🔑 IJARAGA BERILADI" if p.deal == "rent" else "🏷 SOTILADI"
-    lines = [f"<b>{tag}</b>", f"<b>🏠 {escape(headline(p))}</b>", ""]
-    for k, v in specs(p)[3:]:
-        lines.append(f"▫️ {k}: <b>{escape(v)}</b>")
-    price = f"💰 <b>{price_text(p)}</b>"
-    if p.price_negotiable:
-        price += " (kelishiladi)"
-    lines += ["", price]
-    if p.status == "reserved":
-        lines.append("⏳ <i>Bron qilingan</i>")
+
+def post_lines(p: Property, st: dict | None = None, desc_limit: int = 700) -> list[str]:
+    """Professional e'lon matni qatorlari (kanal, bot va webhook uchun umumiy shablon)."""
+    from html import escape as _esc
+
+    def escape(t: str) -> str:  # apostrof (Evro ta'mir) &#x27; bo'lib qolmasin
+        return _esc(t, quote=False)
+
+    st = st or {}
+    lines: list[str] = []
     if p.status == "sold":
-        lines.insert(0, "✅ <b>" + ("IJARAGA BERILDI" if p.deal == "rent" else "SOTILDI") + "</b>")
-    if p.description:
+        lines += ["✅ <b>" + ("IJARAGA BERILDI" if p.deal == "rent" else "SOTILDI") + "</b>", ""]
+    elif p.status == "reserved":
+        lines += ["⏳ <b>BRON QILINGAN</b>", ""]
+    tag = "🔑 IJARAGA BERILADI" if p.deal == "rent" else "🏷 SOTILADI"
+    lines += [f"<b>{tag}</b>", f"🏠 <b>{escape(headline(p).replace(', ', ' — ', 1))}</b>", ""]
+
+    place = f"{p.district} tumani" if p.district and "viloyat" not in p.district.lower() else (p.district or "")
+    if p.landmark:
+        place += f", {p.landmark}"
+    lines.append(f"📍 <b>Manzil:</b> {escape(place)}")
+    if p.rooms:
+        lines.append(f"🚪 <b>Xonalar:</b> {p.rooms} ta")
+    if p.floor and p.floors_total:
+        lines.append(f"🏢 <b>Qavat:</b> {p.floor} / {p.floors_total}")
+    area = []
+    if p.area_m2:
+        area.append(f"{p.area_m2:g} m²".replace(".", ","))
+    if p.land_sotix:
+        area.append(f"{p.land_sotix:g} sotix yer".replace(".", ","))
+    if area:
+        lines.append(f"📐 <b>Maydon:</b> {' · '.join(area)}")
+    if p.is_new_building is not None:
+        lines.append(f"🏗 <b>Bino:</b> {'Yangi qurilgan' if p.is_new_building else 'Ikkilamchi bozor'}")
+    if p.condition:
+        lines.append(f"✨ <b>Holati:</b> {escape(p.condition)}")
+    if p.furnished is not None:
+        lines.append(f"🛋 <b>Mebel:</b> {'mebel va jihozlar bilan' if p.furnished else 'mebelsiz'}")
+    if p.deal == "rent":
+        if p.deposit_usd is not None:
+            lines.append(f"🔐 <b>Depozit:</b> {money(p.deposit_usd) + ' $' if p.deposit_usd else 'talab qilinmaydi'}")
+        if p.min_term_months:
+            lines.append(f"⏳ <b>Muddat:</b> kamida {p.min_term_months} oy")
+        if p.utilities_included is not None:
+            lines.append(f"💡 <b>Kommunal:</b> {"narxga kiritilgan" if p.utilities_included else "alohida to'lanadi"}")
+        if p.pets_allowed is not None:
+            lines.append(f"🐾 <b>Uy hayvonlari:</b> {'mumkin' if p.pets_allowed else 'mumkin emas'}")
+    elif p.mortgage:
+        lines.append("🏦 <b>Ipoteka:</b> mumkin")
+
+    if p.description and desc_limit:
         desc = escape(p.description.strip())
-        lines += ["", desc[:400] + ("…" if len(desc) > 400 else "")]
-    lines += ["", f"🆔 #{p.id}"]
-    if with_link:
-        lines.append(f'🌐 <a href="{site_url}/uy/{p.id}">Saytda ko\'rish</a>')
-    return "\n".join(lines)[:1024]
+        lines += ["", desc[:desc_limit] + ("…" if len(desc) > desc_limit else "")]
+
+    price = f"💰 <b>Narxi: {price_text(p)}</b>" + (" · kelishiladi" if p.price_negotiable else "")
+    lines += ["", price]
+    rate = st.get("usd_rate") or 0
+    if rate:
+        lines.append(f"💵 ≈ {money(p.price_usd * rate)} so'm" + (" / oy" if p.deal == "rent" else ""))
+    if p.deal == "sale" and p.area_m2 and p.prop_type == "apartment":
+        lines.append(f"📊 1 m² = {money(round(p.price_usd / p.area_m2))} $")
+
+    contact = " · ".join(x for x in (st.get("contact_phone"), st.get("site_name")) if x)
+    if contact:
+        lines += ["", f"☎️ {escape(contact)}"]
+    tags = [_tag(p.district or ""), _tag(TYPE_LABELS.get(p.prop_type, "")), "#ijara" if p.deal == "rent" else "#sotuv"]
+    if p.rooms:
+        tags.insert(1, f"#{p.rooms}xonali")
+    if p.id:
+        tags.append(f"#uy{p.id}")
+    lines.append(" ".join(t for t in tags if len(t) > 1))
+    return lines
+
+
+def post_text(p: Property, st: dict | None = None) -> str:
+    """Kanal posti matni (alohida xabar — 4096 belgigacha)."""
+    return "\n".join(post_lines(p, st))[:4000]
+
+
+def caption(p: Property, site_url: str, with_link: bool = True, st: dict | None = None) -> str:
+    """Rasm osti matni (bot kartochkasi) — Telegram chegarasi 1024 belgi: sig'masa tavsif qisqartiriladi."""
+    for limit in (400, 200, 0):
+        lines = post_lines(p, st, desc_limit=limit)
+        if with_link:
+            lines.append(f'🌐 <a href="{site_url}/uy/{p.id}">Saytda ko\'rish</a>')
+        text = "\n".join(lines)
+        if len(text) <= 1024:
+            return text
+    return text[:1024]

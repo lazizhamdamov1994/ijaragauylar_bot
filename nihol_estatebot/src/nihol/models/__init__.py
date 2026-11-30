@@ -382,6 +382,7 @@ class ChannelPost(Base):
     message_id: Mapped[int] = mapped_column(BigInteger)
     kind: Mapped[str] = mapped_column(String(8))  # new | repost
     mode: Mapped[str] = mapped_column(String(8), default="caption", server_default="caption")  # caption | text (albomdan keyin)
+    media_ids: Mapped[list | None] = mapped_column(JSONType)  # matndan oldingi rasm/video xabarlari (o'chirish uchun)
     slot: Mapped[str] = mapped_column(String(16))  # "2026-11-30 09:00" — bitta slot ikki marta ishlamasligi uchun
     posted_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 

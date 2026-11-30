@@ -153,7 +153,8 @@ async def remember_ids(media: list, messages: list[Message]) -> None:
 
 
 async def send_card(bot: Bot, chat_id: int, p: Property, is_fav: bool = False) -> Message:
-    text = catalog.caption(p, get_env().base_url, with_link=False)
+    from nihol.services.settings import load_all
+    text = catalog.caption(p, get_env().base_url, with_link=False, st=await load_all())
     kb = card_kb(p, is_fav, None)
     cover = p.cover
     if cover:

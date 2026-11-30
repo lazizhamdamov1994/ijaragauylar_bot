@@ -215,7 +215,7 @@ async def main():
     async with session_scope() as s:
         p = await s.get(Property, pid)
         cpost = (await s.execute(select(ChannelPost).where(ChannelPost.property_id == pid))).scalars().first()
-    assert p.post_count == 1 and cpost.mode == "text"
+    assert p.post_count == 1 and cpost.mode == "text" and len(cpost.media_ids) == 3
     await worker.channel_once()  # shu slot ikkinchi marta ishlamasligi kerak
     assert len([m for m in SENT if isinstance(m, SendMediaGroup) and m.chat_id == "@nihol_test"]) == len(albums)
     print(f"✓ kanal: slot {now:%H:%M} da albom (3 rasm) + tugmali matn, slot takrorlanmadi")
@@ -303,7 +303,11 @@ async def main():
     await kv_delete_prefix("slot:")
     await st.save({"post_times": f"{slot_now:%H:%M}"})
     await worker.channel_once()
-    assert any(isinstance(m, SendPhoto) and m.chat_id == "@nihol_ijara" and "IJARAGA" in (m.caption or "") for m in SENT)
+    # bitta rasm: avval rasm (matnsiz), keyin matn+tugmalar bitta xabarda
+    assert any(isinstance(m, SendPhoto) and m.chat_id == "@nihol_ijara" and not m.caption for m in SENT)
+    rent_post = [m for m in SENT if isinstance(m, SendMessage) and m.chat_id == "@nihol_ijara"][-1]
+    assert "IJARAGA BERILADI" in rent_post.text and "Depozit" in rent_post.text and "#ijara" in rent_post.text
+    assert "Ko'rishga yozilish" in str(rent_post.reply_markup)
     from nihol.services import catalog as cat
     async with session_scope() as s:
         rents, n_rent = await cat.search(s, cat.Filters(deal="rent"))

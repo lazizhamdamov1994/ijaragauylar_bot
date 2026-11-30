@@ -225,17 +225,17 @@ async def post_slot(slot: str, st: dict) -> None:
             if not channel_for(st, p):  # bu bitim turi uchun kanal ulanmagan
                 continue
             try:
-                msg, mode = await send_to_channel(bot, st, p, kind)
+                msg, mode, media_ids = await send_to_channel(bot, st, p, kind)
             except TelegramRetryAfter as e:
                 await asyncio.sleep(e.retry_after)
-                msg, mode = await send_to_channel(bot, st, p, kind)
+                msg, mode, media_ids = await send_to_channel(bot, st, p, kind)
             except TelegramBadRequest as e:
                 log.error("kanalga post #%s: %s", p.id, e)
                 await notify(f"⚠️ Kanalga post chiqmadi (#{p.id}): {escape(str(e))[:200]}\n"
                              "Bot kanalda admin ekanini tekshiring.")
                 return
             s.add(ChannelPost(property_id=p.id, chat_id=str(channel_for(st, p)), message_id=msg.message_id,
-                              kind=kind, slot=slot, mode=mode))
+                              kind=kind, slot=slot, mode=mode, media_ids=media_ids))
             p.post_count += 1
             p.last_posted_at = datetime.now(UTC)
             await s.commit()
@@ -263,32 +263,39 @@ def channel_rows(st: dict, p: Property) -> list:
 
 
 async def send_to_channel(bot: Bot, st: dict, p: Property, kind: str) -> tuple:
-    """Bitta rasm bo'lsa — rasm + matn + tugmalar bitta postda.
-    Ko'p rasm/video bo'lsa — avval albom (10 tagacha, video ham), keyin tugmali matn alohida xabar."""
-    text = catalog.caption(p, get_env().base_url, with_link=False)
+    """Kanal posti ikki qismdan: avval media (bitta rasm yoki albom: 10 tagacha rasm/video),
+    keyin professional matn va tugmalar BITTA xabarda. Qaytaradi: (matn xabari, "text", media xabar ID'lari)."""
+    text = catalog.post_text(p, st)
     if kind == "repost":
-        text = ("🔁 <b>Hali ham ijaraga beriladi</b>\n" if p.deal == "rent" else "🔁 <b>Hali sotuvda</b>\n") + text
+        text = ("🔁 <b>Hali ham ijaraga beriladi</b>\n\n" if p.deal == "rent" else "🔁 <b>Hali sotuvda</b>\n\n") + text
     chat = channel_for(st, p)
     photos = [m for m in p.media if m.kind == "photo" and m.status == "ready"]
     videos = [m for m in p.media if m.kind == "video" and m.status == "ready"]
     items = (photos[:9] + videos[:1]) if videos else photos[:10]
-    if len(items) <= 1:
-        msg = await bot.send_photo(chat, photo_input(p.cover), caption=text, reply_markup=ikb(channel_rows(st, p)))
-        await remember_ids([p.cover], [msg])
-        return msg, "caption"
-    group = [InputMediaVideo(media=m.tg_file_id or FSInputFile(media_root() / f"{m.path}.mp4")) if m.kind == "video"
-             else InputMediaPhoto(media=photo_input(m)) for m in items]
-    msgs = await bot.send_media_group(chat, group)
-    await remember_ids(items, msgs)
-    for m, sent in zip(items, msgs, strict=False):  # video file_id ham eslab qolinadi
-        if m.kind == "video" and sent.video and not m.tg_file_id:
-            m.tg_file_id = sent.video.file_id
+    media_ids: list[int] = []
+    if len(items) == 1:
+        sent = await bot.send_photo(chat, photo_input(items[0]))
+        await remember_ids(items, [sent])
+        media_ids = [sent.message_id]
+    elif items:
+        group = [InputMediaVideo(media=m.tg_file_id or FSInputFile(media_root() / f"{m.path}.mp4")) if m.kind == "video"
+                 else InputMediaPhoto(media=photo_input(m)) for m in items]
+        msgs = await bot.send_media_group(chat, group)
+        await remember_ids(items, msgs)
+        for m, sent in zip(items, msgs, strict=False):  # video file_id ham eslab qolinadi
+            if m.kind == "video" and sent.video and not m.tg_file_id:
+                m.tg_file_id = sent.video.file_id
+        media_ids = [x.message_id for x in msgs]
     msg = await bot.send_message(chat, text, reply_markup=ikb(channel_rows(st, p)))
-    return msg, "text"
+    return msg, "text", media_ids
 
 
 async def channel_edit_once() -> None:
-    """Kanal postini tahrirlash: e'lon sotilganda/ijaraga berilganda "SOTILDI" belgisi, tugmalar olib tashlanadi."""
+    """Kanal postlari bilan ishlar (navbat orqali):
+      sold   — e'lon sotilganda/ijaraga berilganda matnga belgi, bron tugmasi olib tashlanadi;
+      post   — admin «Kanalga hozir joylash» bosganda darhol joylash;
+      delete — e'lon o'chirilganda kanaldagi matn va rasmlarni ham o'chirish.
+    """
     job = await dequeue(Q_CHANNEL, timeout=10)
     if not job:
         return
@@ -296,19 +303,46 @@ async def channel_edit_once() -> None:
     if not bot:
         return
     st = await load_all()
+    action = job.get("action", "sold")
+    if action == "delete":
+        for chat_id, message_id in job.get("messages", []):
+            try:
+                await bot.delete_message(chat_id, message_id)
+            except TelegramRetryAfter as e:
+                await asyncio.sleep(e.retry_after)
+            except TelegramBadRequest as e:  # 48 soatdan eski post bot tomonidan o'chirilmaydi — Telegram cheklovi
+                log.info("kanal xabari %s o'chmadi: %s", message_id, e)
+            await asyncio.sleep(0.3)
+        return
+    if action == "post":
+        async with session_scope() as s:
+            p = await s.get(Property, job["property_id"])
+            if not p or p.status != "published" or not channel_for(st, p):
+                return
+            try:
+                msg, mode, media_ids = await send_to_channel(bot, st, p, "new" if not p.post_count else "repost")
+            except TelegramBadRequest as e:
+                await notify(f"⚠️ Kanalga post chiqmadi (#{p.id}): {escape(str(e))[:200]}\nBot kanalda admin ekanini tekshiring.")
+                return
+            s.add(ChannelPost(property_id=p.id, chat_id=str(channel_for(st, p)), message_id=msg.message_id,
+                              kind="new" if not p.post_count else "repost", slot=f"manual {datetime.now(UTC):%m%d%H%M%S}",
+                              mode=mode, media_ids=media_ids))
+            p.post_count += 1
+            p.last_posted_at = datetime.now(UTC)
+        return
     async with session_scope() as s:
         p = await s.get(Property, job["property_id"])
         posts = (await s.execute(select(ChannelPost).where(ChannelPost.property_id == job["property_id"]))).scalars().all()
         if not p:
             return
-        text = catalog.caption(p, get_env().base_url, with_link=False)
         for post in posts:
             try:
                 if post.mode == "text":
-                    await bot.edit_message_text(text, chat_id=post.chat_id, message_id=post.message_id,
+                    await bot.edit_message_text(catalog.post_text(p, st), chat_id=post.chat_id, message_id=post.message_id,
                                                 reply_markup=ikb(channel_rows(st, p)))
-                else:
-                    await bot.edit_message_caption(chat_id=post.chat_id, message_id=post.message_id, caption=text,
+                else:  # eski (caption) ko'rinishdagi postlar
+                    await bot.edit_message_caption(chat_id=post.chat_id, message_id=post.message_id,
+                                                   caption=catalog.caption(p, get_env().base_url, with_link=False, st=st),
                                                    reply_markup=ikb(channel_rows(st, p)))
             except TelegramRetryAfter as e:
                 await asyncio.sleep(e.retry_after)
@@ -449,7 +483,7 @@ async def house_once() -> None:
                 f = catalog.Filters.from_query(ss.params)
                 for p in new_props:
                     if catalog.matches(f, p) and await once(f"matched:{user.id}:{p.id}", 86400 * 30):
-                        await notify(f"🔔 Siz qidirgan uy chiqdi!\n\n{catalog.caption(p, get_env().base_url)}",
+                        await notify(f"🔔 Siz qidirgan uy chiqdi!\n\n{catalog.caption(p, get_env().base_url, st=st)}",
                                      chat_id=user.tg_id)
 
         # 4) Media lifecycle: sotilgan e'lonlarda muqovadan boshqa medialarni o'chirish
