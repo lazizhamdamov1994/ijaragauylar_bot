@@ -25,27 +25,38 @@ src/nihol/
   db.py                # async engine (SQLite PRAGMA: WAL, busy_timeout), sessiya
   cache.py             # Redis o'rnini bosadi: kv_* (muddatli kalit), once(), kv_incr() (rate limit), enqueue/dequeue (jobs),
                        #   notify(), bump_catalog(), signal() (jarayonlararo), heartbeat()
-  models/__init__.py   # barcha jadvallar
+  models/__init__.py   # barcha jadvallar (UTCDateTime, Agent.role, Property.deal, Task, ApiKey, Webhook, KV, Job)
   services/
     settings.py        # ADMIN PANEL SOZLAMALARI: DEFS ro'yxati, cfg(), save(), maxfiylar Fernet bilan shifrlanadi
-    catalog.py         # qidiruv/filtr, caption(), headline(), specs() — sayt, bot, kanal uchun umumiy
-    leads.py           # lid yaratish, agentga taqsimlash, bosqichlar, kpi()
+    catalog.py         # qidiruv/filtr (deal: sale/rent), matches(), caption(), headline(), specs(), price_text(), status_label()
+    leads.py           # lid yaratish, taqsimlash, set_stage (rad sababi), set_next_action, add_event, lead_score
+    kpi.py             # vaznli KPI ball (A-D), voronka, manbalar, rad sabablari, pipeline, bozor narxi (m2), talab/taklif, kunlik hisobot
+    tasks.py           # topshiriqlar: yaratish, holat, bot xabari
+    roles.py           # rollar (rahbar/admin/moderator/agent) va ulanadigan chatlar ro'yxati (CHAT_SLOTS)
+    connections.py     # Telegram ulanishlarini tekshirish (token, kanal, guruhlar)
+    integrations.py    # API kalitlari (SHA-256), webhook emit() va HMAC imzo, property_public()/lead_data()
+    system.py          # RAM/CPU/disk, baza va media hajmi, heartbeat, make_backup()
     media.py           # rasm -> 3 o'lchamda WebP + watermark; video -> 720p; disk nazorati
     auth.py            # scrypt parol
-  web/app.py, site.py, admin.py, templates/{site,admin}, static/
-  bot/main.py, common.py, storage.py (FSM bazada), handlers/{agent,client}.py
-  worker/main.py       # media, notify, kanal jadvali, ko'rishlar, eslatmalar/SLA/obuna/lifecycle
+  web/app.py, site.py (sayt + /xarita), admin.py (kirish, e'lonlar, xodimlar, sozlamalar, API, tizim),
+      admin_crm.py (dashboard, lidlar, lid kartochkasi, ko'rsatuvlar, topshiriqlar, tahlil), api.py (REST /api/v1, /api/docs)
+  bot/main.py, common.py, storage.py (FSM bazada), handlers/{setup (xodim taklifi, chat ulash), agent, client}.py
+  worker/main.py       # media, notify (to=guruh), kanal (albom+matn, SOTILDI tahriri), webhook, CRM eslatmalari,
+                       #   kunlik hisobot, SLA/obuna/lifecycle, RAM/disk/servis ogohlantirishi, avtomatik zaxira
   cli.py               # genkey, create-admin, ensure-admin, demo, backup
 run.py                 # hammasini bitta buyruqda ishga tushiradi (migratsiya + web + bot + worker, kuzatuv)
 migrations/            # Alembic
-tests/test_bot_flow.py # bot+worker oqimi, soxta Telegram sessiya bilan
+tests/test_bot_flow.py # bot+worker oqimi (15 ssenariy), soxta Telegram sessiya bilan
+tests/test_admin_web.py # admin panel, rollar, CRM, API, tizim holati (ASGI orqali)
 deploy/Caddyfile, docker-compose.yml, Dockerfile, scripts/backup.sh
 ```
 
 ## Qoidalar (majburiy)
 1. **Yangi sozlama** kerak bo'lsa — `services/settings.py` dagi `DEFS` ga qo'shing (admin forma avtomatik chiqadi), kodda `await cfg("kalit")`. `.env` ga faqat infratuzilma qiymatlari.
 2. **E'lon (Property) o'zgarsa** — albatta `await bump_catalog()` (sayt HTML keshi shu bilan yangilanadi).
-3. **Telegramga xabar** web yoki bot ichidan to'g'ridan-to'g'ri yuborilmaydi — `await notify(text, chat_id, ...)` (worker navbat orqali, limitlarga rioya qiladi).
+3. **Telegramga xabar** web yoki bot ichidan to'g'ridan-to'g'ri yuborilmaydi — `await notify(text, chat_id, ...)` (worker navbat orqali, limitlarga rioya qiladi). Guruhga: `notify(text, to="moderation"|"leads"|"reports")`; tugmalar: `kb=[[(matn, data)]]`.
+3a. **E'lon holati o'zgarsa** — `await integrations.property_event(p, old_status)` (webhook); sotilsa `enqueue(Q_CHANNEL, {"property_id": id, "action": "sold"})`.
+3b. **Rollar**: panelga `current_admin` (rahbar/admin/moderator), sozlama/xodim/API/tizim — `current_manager` (rahbar/admin). Botda moderatsiya `agent.is_admin`.
 4. **Sayt sahifalari** `_render_cached()` orqali (jarayon xotirasidagi HTML kesh + single-flight lock + ulanishni erta qaytarish). Ommaviy sahifalarda cookie/sessiya ishlatmang (kesh buziladi). Sessiya faqat `/admin`. Har so'rovda bazaga yozmang (ko'rishlar xotirada yig'iladi, `flush_views()` 30 s da yozadi).
 5. **Baza o'zgarishi** — faqat Alembic migratsiya: `alembic revision --autogenerate -m "..."`, tekshirib, keyin `alembic upgrade head`. SQLite uchun `render_as_batch` yoqilgan. Vaqt ustunlari faqat `UTCDateTime()` turida. Postgres'ga xos SQL (extract epoch, JSONB operatorlari) yozmang.
 6. **Xavfsizlik**: token/parolni logga yozmang (httpx/aiogram loglari WARNING da); admin POST formalarida `csrf` maydoni; lid formasida honeypot + rate limit; egasining telefoni/aniq manzil faqat adminga.
@@ -62,23 +73,23 @@ PYTHONPATH=src python -m nihol.cli demo   # 24 ta namunaviy e'lon
 PYTHONPATH=src python tests/test_bot_flow.py
 ```
 Alohida: `uvicorn nihol.web.app:app --app-dir src --reload`, `python -m nihol.bot.main`, `python -m nihol.worker.main` (PYTHONPATH=src).
-Yuklama testi (SQLite, 2 yadro, 1000 foydalanuvchi): 474 so'rov/s, mediana 1 ms, p99 49 ms, xato 0.
+Yuklama testi (SQLite, 2 yadro, 1000 foydalanuvchi, v0.2): 475 so'rov/s, mediana 2 ms, p99 60 ms, xato 0.
 
-## Holat (v0.1 — tayyor va sinovdan o'tgan)
-Sayt (bosh sahifa, katalog+filtr, e'lon sahifasi, sotish arizasi, sitemap, schema.org), admin (dashboard KPI, CRM, e'lonlar holati,
-agentlar+reja, sozlamalar), bot (katalog, qidiruv+obuna, saqlash, ko'rishga yozilish, sotish arizasi; agent: e'lon qo'shish,
-mening e'lonlarim, KPI, lid tugmalari, moderatsiya), worker (media, notify, kanal jadvali+qayta post, ko'rishlar, eslatmalar, SLA,
-obuna mosligi, media lifecycle, disk ogohlantirish), deploy (Compose, Caddy, backup).
+## Holat (v0.2 — tayyor va sinovdan o'tgan)
+v0.1 ustiga: SQLite + Redis'siz arxitektura (run.py), sotuv + ijara, xodim rollari va taklif havolasi, guruh/kanalni bot orqali
+ulash va tekshirish, CRM (lid kartochkasi, keyingi qadam, rad sababi, lid bahosi, topshiriqlar va eslatmalar), vaznli KPI va
+tahlil (voronka, manbalar, bozor narxi, talab/taklif, uzoq turgan e'lonlar), kunlik hisobot, tizim holati va avtomatik zaxira,
+REST API + webhooklar, kanalga albom + "SOTILDI" tahriri, sharqona oltin dizayn (sayt + admin), xarita sahifasi, ipoteka kalkulyatori.
 
 ## Keyingi ishlar (ustuvorlik tartibida)
 1. Admin panelda e'lonni to'liq tahrirlash: maydonlar, rasm qo'shish/o'chirish/tartib, muqova tanlash, xaritada nuqta.
-2. Lid kartochkasi sahifasi: tarix (LeadEvent), izohlar, ko'rsatuvlar; agent kalendari (bugun/ertangi ko'rsatuvlar) admin va botda.
+2. Agent kalendari (bugun/ertangi ko'rsatuvlar) botda; ko'rsatuvdan keyin mijozdan avtomatik fikr so'rash.
 3. Saytning rus tili (`/ru/...`, hreflang) va botda til tanlash (`User.lang`).
-4. Tuman bo'yicha lid taqsimlash (`Agent.districts` maydoni tayyor, logika yo'q) — `lead_assign_mode=district`.
-5. Hisobotlar: oylik KPI ni Excel'ga eksport, manba bo'yicha konversiya, e'lon bo'yicha ko'rish/lid statistikasi.
-6. Kanal postini sozlash: shablon matni admin paneldan, sotilganda kanaldagi postni "SOTILDI" ga tahrirlash (`ChannelPost.message_id` bor).
-7. Sayt: sevimlilar (localStorage), "o'xshash narx" bloki, ipoteka kalkulyatori, e'lon sahifasida video.
-8. Pytest + GitHub Actions (ruff, testlar), Sentry yoki oddiy xato hisoboti adminga.
+4. Tuman bo'yicha lid taqsimlash (`Agent.districts` maydoni tayyor) — `lead_assign_mode=district`.
+5. Hisobotlarni Excel'ga eksport; e'lon egasiga haftalik hisobot (ko'rishlar, lidlar) — sotuvchi bilan munosabat uchun.
+6. Kanal post shablonini admin paneldan sozlash.
+7. Sayt: sevimlilar (localStorage), "narx tushdi" obunasi.
+8. GitHub Actions (ruff + ikkala test), xato hisoboti adminga.
 9. Media'ni tashqi S3'ga ko'chirish imkoniyati (sozlama orqali), agar disk yetmasa.
 
 ## Ishlash uslubi

@@ -11,31 +11,34 @@
   <meta property="og:title" content="{{ self.title() }}">
   <meta property="og:description" content="{{ self.description() }}">
   {% block og_image %}{% endblock %}
-  <meta name="theme-color" content="#0f3d2e">
+  <meta name="theme-color" content="#16130e">
   <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/css/site.css?v={{ version }}">
   {% block head %}{% endblock %}
 </head>
 <body>
+{% set path = request.url.path %}
+{% set deal_q = request.query_params.get('deal') %}
 <header class="hdr">
   <div class="wrap hdr__in">
     <a class="logo" href="/" aria-label="{{ site.site_name }}">
       <span class="logo__mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M12 21V11m0 0c0-4 3-7 7-7 0 4-3 7-7 7Zm0 3c0-3-2.5-5.5-6-5.5 0 3 2.5 5.5 6 5.5Z"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M4 21V11.5C4 7 7.6 3.5 12 3.5S20 7 20 11.5V21"/><path d="M9 21v-5.5a3 3 0 0 1 6 0V21"/><path d="M2.5 21h19"/></svg>
       </span>
-      <span>{{ site.site_name }}</span>
+      <span>{{ site.site_name }}<small>ko'chmas mulk</small></span>
     </a>
-    <nav class="nav">
-      <a href="/uylar" {% if request.url.path.startswith('/uy') %}aria-current="page"{% endif %}>Uylar</a>
-      <a href="/uylar?type=apartment">Kvartiralar</a>
-      <a href="/uylar?type=house">Hovlilar</a>
-      <a href="/sotmoqchiman" {% if request.url.path == '/sotmoqchiman' %}aria-current="page"{% endif %}>Uyimni sotaman</a>
+    <nav class="nav" id="nav">
+      <a href="/uylar?deal=sale" {% if path.startswith('/uylar') and deal_q == 'sale' %}aria-current="page"{% endif %}>Sotuv</a>
+      <a href="/uylar?deal=rent" {% if path.startswith('/uylar') and deal_q == 'rent' %}aria-current="page"{% endif %}>Ijara</a>
+      <a href="/xarita" {% if path == '/xarita' %}aria-current="page"{% endif %}>Xarita</a>
+      <a href="/sotmoqchiman" {% if path == '/sotmoqchiman' %}aria-current="page"{% endif %}>Uyimni sotaman</a>
     </nav>
     <div class="hdr__cta">
       <a class="btn btn--ghost hide-sm" href="tel:{{ site.contact_phone|replace(' ', '') }}">{{ site.contact_phone }}</a>
       {% if site.bot_username %}
       <a class="btn btn--primary" href="https://t.me/{{ site.bot_username }}" rel="noopener">Telegram bot</a>
       {% endif %}
+      <button class="burger" type="button" aria-label="Menyu" aria-controls="nav" data-burger>☰</button>
     </div>
   </div>
 </header>
@@ -45,15 +48,22 @@
 <footer class="ftr">
   <div class="wrap ftr__grid">
     <div>
-      <div class="logo logo--light"><span>{{ site.site_name }}</span></div>
-      <p class="muted">{{ site.site_tagline }}</p>
+      <div class="logo"><span>{{ site.site_name }}<small>ko'chmas mulk</small></span></div>
+      <p class="muted" style="margin-top:14px">{{ site.site_tagline }}</p>
     </div>
     <div>
-      <h4>Katalog</h4>
-      <a href="/uylar?type=apartment">Kvartiralar</a>
-      <a href="/uylar?type=house">Hovli uylar</a>
-      <a href="/uylar?type=land">Yer uchastkalar</a>
-      <a href="/uylar?type=commercial">Tijorat binolari</a>
+      <h4>Sotuv</h4>
+      <a href="/uylar?deal=sale&type=apartment">Kvartiralar</a>
+      <a href="/uylar?deal=sale&type=house">Hovli uylar</a>
+      <a href="/uylar?deal=sale&type=land">Yer uchastkalar</a>
+      <a href="/uylar?deal=sale&type=commercial">Tijorat binolari</a>
+    </div>
+    <div>
+      <h4>Ijara</h4>
+      <a href="/uylar?deal=rent&type=apartment">Kvartiralar</a>
+      <a href="/uylar?deal=rent&type=house">Hovlilar</a>
+      <a href="/uylar?deal=rent&type=commercial">Ofis va do'konlar</a>
+      <a href="/xarita">Xaritada qidirish</a>
     </div>
     <div>
       <h4>Aloqa</h4>
@@ -65,5 +75,6 @@
   <div class="wrap ftr__bottom muted">© {{ site.site_name }}. Barcha huquqlar himoyalangan.</div>
 </footer>
 <script src="/static/js/site.js?v={{ version }}" defer></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

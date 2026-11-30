@@ -1,0 +1,22 @@
+{% extends "site/base.html" %}
+{% block title %}Xaritada uylar — {{ site.site_name }}{% endblock %}
+{% block description %}Toshkentdagi sotuv va ijaradagi uylar interaktiv xaritada. Narx bo'yicha tanlang va ko'rishga yoziling.{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">{% endblock %}
+{% block content %}
+<section class="wrap">
+  <div class="mapbar">
+    <h1>Xaritada uylar</h1>
+    <div class="seg seg--light" data-deal>
+      <a href="?deal=sale" data-v="sale" {% if deal != 'rent' %}aria-current="page"{% endif %}>Sotuv</a>
+      <a href="?deal=rent" data-v="rent" {% if deal == 'rent' %}aria-current="page"{% endif %}>Ijara</a>
+    </div>
+    <a class="btn btn--ghost" href="/uylar?deal={{ deal }}">Ro'yxat ko'rinishi</a>
+  </div>
+  <div class="bigmap"><div id="bigmap" style="height:100%" data-src="/xarita.json?deal={{ deal }}"></div></div>
+  <p class="tiny muted" style="margin-top:10px">Joylashuvlar taxminiy (≈100 m). Belgini bosing — narx, rasm va havola chiqadi.</p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/leaflet/leaflet.js" defer></script>
+<script src="/static/js/map.js?v={{ version }}" defer></script>
+{% endblock %}

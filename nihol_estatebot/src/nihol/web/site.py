@@ -7,6 +7,7 @@ from collections import Counter, OrderedDict
 from datetime import UTC, datetime
 from math import ceil
 
+import orjson
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from sqlalchemy import select, update
@@ -16,7 +17,7 @@ from nihol.cache import cache_get, cache_set, catalog_version, kv_incr
 from nihol.config import get_env
 from nihol.db import get_session, session_scope
 from nihol.models import Property
-from nihol.services import catalog
+from nihol.services import catalog, kpi
 from nihol.services.leads import create_lead, normalize_phone
 from nihol.services.settings import load_all
 from nihol.web.app import templates
@@ -110,8 +111,9 @@ async def _render_cached(request: Request, key: str, ttl: int, builder, session:
 @router.get("/", response_class=HTMLResponse)
 async def home(request: Request, s: AsyncSession = Depends(get_session)):
     async def build():
-        latest, total = await catalog.search(s, catalog.Filters(), per_page=8)
-        return "site/home.html", {"latest": latest, "total": total}
+        sale, sale_total = await catalog.search(s, catalog.Filters(deal="sale"), per_page=8)
+        rent, rent_total = await catalog.search(s, catalog.Filters(deal="rent"), per_page=4)
+        return "site/home.html", {"latest_sale": sale, "latest_rent": rent, "sale_total": sale_total, "rent_total": rent_total}
     return await _render_cached(request, "home", 120, build, s)
 
 
@@ -139,10 +141,45 @@ async def detail(request: Request, prop_id: int, s: AsyncSession = Depends(get_s
         if not p:
             raise HTTPException(404)
         similar, _ = await catalog.search(
-            s, catalog.Filters(type=p.prop_type, district=p.district), per_page=5)
+            s, catalog.Filters(deal=p.deal, type=p.prop_type, district=p.district), per_page=5)
         similar = [x for x in similar if x.id != p.id][:4]
-        return "site/detail.html", {"p": p, "similar": similar}
+        return "site/detail.html", {"p": p, "similar": similar, "benchmark": await kpi.m2_benchmark(s, p)}
     return await _render_cached(request, f"uy:{prop_id}", 300, build, s)
+
+
+@router.get("/xarita", response_class=HTMLResponse)
+async def map_page(request: Request, deal: str = "sale"):
+    deal = deal if deal in catalog.DEAL_LABELS else "sale"
+
+    async def build():
+        return "site/map.html", {"deal": deal}
+    return await _render_cached(request, f"map:{deal}", 600, build)
+
+
+_map_json: dict[str, tuple[int, bytes]] = {}
+
+
+@router.get("/xarita.json")
+async def map_data(deal: str = "sale", s: AsyncSession = Depends(get_session)):
+    """Xarita uchun yengil ma'lumot. Koordinatalar ~100 m gacha yaxlitlanadi (aniq manzil faqat ko'rsatuvda)."""
+    deal = deal if deal in catalog.DEAL_LABELS else "sale"
+    ver = await catalog_version()
+    cached = _map_json.get(deal)
+    if not cached or cached[0] != ver:
+        rows = (await s.execute(select(Property).where(
+            Property.status.in_(catalog.PUBLIC_STATUSES), Property.deal == deal,
+            Property.lat.is_not(None), Property.lng.is_not(None)).limit(2000))).unique().scalars().all()
+        await s.close()
+        items = []
+        for p in rows:
+            short = f"{p.price_usd // 1000}k $" if p.deal == "sale" and p.price_usd >= 10_000 else catalog.price_text(p)
+            items.append({"id": p.id, "lat": round(p.lat, 3), "lng": round(p.lng, 3), "deal": p.deal,
+                          "price": catalog.price_text(p), "price_short": short.replace(" / oy", "/oy"),
+                          "title": catalog.headline(p), "landmark": p.landmark,
+                          "img": p.cover.url("sm") if p.cover else None})
+        cached = (ver, orjson.dumps(items))
+        _map_json[deal] = cached
+    return Response(cached[1], media_type="application/json", headers={"Cache-Control": "public, max-age=60"})
 
 
 @router.get("/sotmoqchiman", response_class=HTMLResponse)
@@ -205,7 +242,8 @@ async def sitemap(s: AsyncSession = Depends(get_session)):
         rows = (await s.execute(
             select(Property.id, Property.updated_at).where(Property.status.in_(catalog.PUBLIC_STATUSES))
         )).all()
-        urls = [f"<url><loc>{base}/</loc></url>", f"<url><loc>{base}/uylar</loc></url>"]
+        urls = [f"<url><loc>{base}/</loc></url>", f"<url><loc>{base}/uylar?deal=sale</loc></url>",
+                f"<url><loc>{base}/uylar?deal=rent</loc></url>", f"<url><loc>{base}/xarita</loc></url>"]
         urls += [
             f"<url><loc>{base}/uy/{pid}</loc><lastmod>{(upd or datetime.now(UTC)).date()}</lastmod></url>"
             for pid, upd in rows

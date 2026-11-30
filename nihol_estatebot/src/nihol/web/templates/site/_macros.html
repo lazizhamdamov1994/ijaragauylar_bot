@@ -8,17 +8,20 @@
     {% else %}
       <div class="ph" aria-hidden="true"></div>
     {% endif %}
-    <span class="badge badge--{{ p.status }}">{{ status_label(p) }}</span>
-    {% if p.media|length > 1 %}<span class="card__count">{{ p.media|length }} 📷</span>{% endif %}
+    {% if p.status != 'published' %}<span class="badge badge--{{ p.status }}">{{ status_label(p) }}</span>{% endif %}
+    <span class="deal-tag {% if p.deal == 'rent' %}deal-tag--rent{% endif %}">{{ DEAL_LABELS[p.deal] }}</span>
+    {% if p.media|length > 1 %}<span class="card__count">📷 {{ p.media|length }}</span>{% endif %}
   </div>
   <div class="card__body">
     <div class="price">{{ price_text(p) }}</div>
-    {% if site.usd_rate %}<div class="price-uzs">≈ {{ money(p.price_usd * site.usd_rate) }} so'm</div>{% endif %}
+    {% if site.usd_rate %}<div class="price-uzs">≈ {{ money(p.price_usd * site.usd_rate) }} so'm{% if p.deal == 'rent' %} / oy{% endif %}</div>{% endif %}
     <h3 class="card__title">{{ headline(p) }}</h3>
+    {% if p.landmark %}<div class="card__place">📍 {{ p.landmark }}</div>{% endif %}
     <ul class="chips">
       {% if p.area_m2 %}<li>{{ '%g'|format(p.area_m2) }} m²</li>{% endif %}
       {% if p.land_sotix %}<li>{{ '%g'|format(p.land_sotix) }} sotix</li>{% endif %}
       {% if p.floor and p.floors_total %}<li>{{ p.floor }}/{{ p.floors_total }} qavat</li>{% endif %}
+      {% if p.deal == 'rent' and p.furnished %}<li>Mebel bilan</li>{% endif %}
       {% if p.mortgage %}<li class="chip--accent">Ipoteka</li>{% endif %}
     </ul>
   </div>
@@ -27,6 +30,13 @@
 
 {% macro search_form(f, site, compact=false) -%}
 <form class="search {% if compact %}search--compact{% endif %}" action="/uylar" method="get">
+  <label class="field">
+    <span>Bitim</span>
+    <select name="deal">
+      <option value="sale" {% if not f or f.deal != 'rent' %}selected{% endif %}>Sotib olish</option>
+      <option value="rent" {% if f and f.deal == 'rent' %}selected{% endif %}>Ijaraga olish</option>
+    </select>
+  </label>
   <label class="field">
     <span>Turi</span>
     <select name="type">
@@ -51,7 +61,7 @@
   </label>
   <label class="field">
     <span>Narx gacha, $</span>
-    <input name="price_max" inputmode="numeric" placeholder="masalan 80000" value="{{ f.price_max if f and f.price_max else '' }}">
+    <input name="price_max" inputmode="numeric" placeholder="{{ 'masalan 600' if f and f.deal == 'rent' else 'masalan 80000' }}" value="{{ f.price_max if f and f.price_max else '' }}">
   </label>
   {% if compact %}
   <label class="field">

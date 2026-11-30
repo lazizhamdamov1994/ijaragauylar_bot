@@ -331,6 +331,9 @@ async def webhook_once() -> None:
         hook = await s.get(Webhook, job["webhook_id"])
         if not hook or not hook.is_active:
             return
+        # Webhook o'chirilib, uning ID'si yangisiga berilgan bo'lishi mumkin — eski hodisa yangi manzilga ketmasin
+        if hook.created_at and datetime.fromisoformat(job["ts"]) < hook.created_at - timedelta(seconds=1):
+            return
         body = orjson.dumps({"event": job["event"], "ts": job["ts"], "data": job["data"]})
         headers = {"Content-Type": "application/json", "X-Nihol-Event": job["event"],
                    "X-Nihol-Signature": integrations.sign(hook.secret, body), "User-Agent": "NiholEstate-Webhook/1"}

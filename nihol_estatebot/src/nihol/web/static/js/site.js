@@ -1,5 +1,23 @@
-// Galereya va lid formasi. Kutubxonalarsiz, ~2 KB.
+// Galereya, lid formasi, mobil menyu, ipoteka kalkulyatori. Kutubxonalarsiz.
 (() => {
+  const burger = document.querySelector("[data-burger]");
+  burger?.addEventListener("click", () => document.getElementById("nav")?.classList.toggle("is-open"));
+
+  // Ipoteka: annuitet formulasi — oylik to'lov = K * r / (1 - (1 + r)^-n)
+  document.querySelectorAll("form[data-calc]").forEach((f) => {
+    const out = f.querySelector("output");
+    const fmt = (n) => Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ");
+    const calc = () => {
+      const price = +f.price.value, down = Math.min(95, Math.max(0, +f.down.value)) / 100;
+      const n = Math.max(1, +f.years.value) * 12, r = Math.max(0, +String(f.rate.value).replace(",", ".")) / 1200;
+      const loan = price * (1 - down);
+      const pay = r ? loan * r / (1 - Math.pow(1 + r, -n)) : loan / n;
+      out.textContent = isFinite(pay) ? `≈ ${fmt(pay)} $ / oy` : "—";
+    };
+    f.addEventListener("input", calc);
+    calc();
+  });
+
   if (window.innerWidth < 900) document.querySelectorAll("[data-filter]").forEach((d) => d.removeAttribute("open"));
 
   document.querySelectorAll("[data-gallery]").forEach((g) => {

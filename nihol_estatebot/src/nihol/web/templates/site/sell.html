@@ -1,14 +1,15 @@
 {% extends "site/base.html" %}
 {% from "site/_macros.html" import lead_form %}
-{% block title %}Uyingizni soting — {{ site.site_name }}{% endblock %}
+{% block title %}Uyingizni soting yoki ijaraga bering — {{ site.site_name }}{% endblock %}
 {% block content %}
 <section class="wrap sell">
   <div>
     <p class="eyebrow">Uy egalari uchun</p>
-    <h1>Uyingizni tez va to'g'ri narxda soting</h1>
+    <h1>Uyingizni tez va to'g'ri narxda soting yoki ijaraga bering</h1>
+    <div class="ornament" style="background-position:left center"></div>
     <ol class="steps">
       <li><b>Ariza qoldirasiz</b><span>Bir daqiqalik ish — ism va telefon yetarli.</span></li>
-      <li><b>Bepul baholaymiz</b><span>Bozor narxini tahlil qilib, real narxni aytamiz.</span></li>
+      <li><b>Bepul baholaymiz</b><span>Tumandagi 1 m² narxi va o'xshash e'lonlar asosida real narxni aytamiz.</span></li>
       <li><b>Professional e'lon</b><span>Sifatli rasm, video, sayt, Telegram kanal va bot orqali reklama.</span></li>
       <li><b>Bitimgacha hamroh</b><span>Xaridorlarni saralaymiz, ko'rsatamiz, hujjatlarda yordam beramiz.</span></li>
     </ol>
@@ -17,7 +18,7 @@
     <h2 class="h3">Ariza</h2>
     {% call lead_form(kind='sell', button='Ariza yuborish') %}
       <label class="field"><span>Uy haqida qisqacha</span>
-        <textarea name="note" rows="3" maxlength="1000" placeholder="Masalan: Chilonzor, 3 xonali, 4/9 qavat, 75 m²"></textarea></label>
+        <textarea name="note" rows="3" maxlength="1000" placeholder="Masalan: sotuv, Chilonzor, 3 xonali, 4/9 qavat, 75 m². Yoki: ijaraga, 2 xonali, mebel bilan"></textarea></label>
     {% endcall %}
   </div>
 </section>

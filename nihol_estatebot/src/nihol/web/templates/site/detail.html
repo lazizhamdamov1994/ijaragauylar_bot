@@ -1,22 +1,24 @@
 {% extends "site/base.html" %}
 {% from "site/_macros.html" import card, lead_form %}
-{% block title %}{{ headline(p) }} — {{ money(p.price_usd) }} $ | {{ site.site_name }}{% endblock %}
-{% block description %}{{ headline(p) }}. {% for k, v in specs(p)[2:5] %}{{ k }}: {{ v }}. {% endfor %}Narxi {{ money(p.price_usd) }} $.{% endblock %}
+{% block title %}{{ headline(p) }} — {{ price_text(p) }} | {{ site.site_name }}{% endblock %}
+{% block description %}{{ DEAL_LABELS[p.deal] }}: {{ headline(p) }}. {% for k, v in specs(p)[3:6] %}{{ k }}: {{ v }}. {% endfor %}Narxi {{ price_text(p) }}.{% endblock %}
 {% block og_image %}{% if p.cover %}<meta property="og:image" content="{{ base_url }}{{ p.cover.url('lg') }}">{% endif %}{% endblock %}
 {% block head %}
 {% if p.status == 'sold' %}<meta name="robots" content="noindex">{% endif %}
+{% if p.lat and p.lng %}<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">{% endif %}
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Product","name":{{ headline(p)|tojson }},
  "description":{{ (p.description or headline(p))|truncate(300)|tojson }},
  {% if p.cover %}"image":"{{ base_url }}{{ p.cover.url('lg') }}",{% endif %}
  "offers":{"@type":"Offer","priceCurrency":"USD","price":"{{ p.price_usd }}",
+   {% if p.deal == 'rent' %}"priceSpecification":{"@type":"UnitPriceSpecification","price":"{{ p.price_usd }}","priceCurrency":"USD","unitText":"MONTH"},{% endif %}
    "availability":"https://schema.org/{{ 'SoldOut' if p.status == 'sold' else 'InStock' }}"}}
 </script>
 {% endblock %}
 {% block content %}
 {% set photos = p.media|selectattr('kind', 'equalto', 'photo')|selectattr('status', 'equalto', 'ready')|list %}
 {% set videos = p.media|selectattr('kind', 'equalto', 'video')|selectattr('status', 'equalto', 'ready')|list %}
-<div class="wrap crumbs"><a href="/uylar">Uylar</a> / <a href="/uylar?district={{ p.district|urlencode }}">{{ p.district }}</a> / #{{ p.id }}</div>
+<div class="wrap crumbs"><a href="/uylar?deal={{ p.deal }}">{{ DEAL_LABELS[p.deal] }}</a> / <a href="/uylar?deal={{ p.deal }}&district={{ p.district|urlencode }}">{{ p.district }}</a> / #{{ p.id }}</div>
 
 <section class="wrap detail">
   <div class="detail__main">
@@ -38,6 +40,7 @@
       <button class="gallery__nav gallery__nav--next" type="button" aria-label="Keyingi">›</button>
       <div class="gallery__thumbs">
         {% for m in photos %}<button type="button" data-i="{{ loop.index0 }}"><img src="{{ m.url('sm') }}" alt="" loading="lazy"></button>{% endfor %}
+        {% for v in videos %}<button type="button" data-i="{{ photos|length + loop.index0 }}"><img src="{{ v.url() }}" alt="Video" loading="lazy"></button>{% endfor %}
       </div>
       {% endif %}
     </div>
@@ -59,23 +62,27 @@
 
     {% if p.lat and p.lng %}
     <h2 class="h3">Joylashuv</h2>
-    <div class="map">
-      <iframe title="Xarita" loading="lazy" referrerpolicy="no-referrer"
-        src="https://www.openstreetmap.org/export/embed.html?bbox={{ p.lng - 0.008 }}%2C{{ p.lat - 0.005 }}%2C{{ p.lng + 0.008 }}%2C{{ p.lat + 0.005 }}&amp;layer=mapnik&amp;marker={{ p.lat }}%2C{{ p.lng }}"></iframe>
-    </div>
-    <p class="tiny muted">Xaritada taxminiy joylashuv ko'rsatilgan. Aniq manzil ko'rsatuv vaqtida beriladi.</p>
+    <div class="map"><div id="map" data-lat="{{ '%.3f'|format(p.lat) }}" data-lng="{{ '%.3f'|format(p.lng) }}"></div></div>
+    <p class="tiny muted">Xaritada taxminiy joylashuv (≈100 m aniqlikda). Aniq manzil ko'rsatuv vaqtida beriladi.</p>
     {% endif %}
   </div>
 
   <aside class="detail__side">
     <div class="side-card">
       <div class="price price--xl">{{ price_text(p) }}</div>
-      {% if site.usd_rate %}<div class="price-uzs">≈ {{ money(p.price_usd * site.usd_rate) }} so'm</div>{% endif %}
+      {% if site.usd_rate %}<div class="price-uzs">≈ {{ money(p.price_usd * site.usd_rate) }} so'm{% if p.deal == 'rent' %} / oy{% endif %}</div>{% endif %}
       {% if p.price_negotiable %}<p class="muted tiny">Narx kelishiladi</p>{% endif %}
-      {% if p.area_m2 %}<p class="muted tiny">1 m² ≈ {{ money((p.price_usd / p.area_m2)|round|int) }} $</p>{% endif %}
+      {% if p.deal == 'rent' and p.deposit_usd %}<p class="muted tiny">Depozit: {{ money(p.deposit_usd) }} $ · kamida {{ p.min_term_months or 1 }} oy</p>{% endif %}
+      {% if benchmark %}
+      <div class="benchmark">1 m² = <b>{{ money(benchmark.own) }} $</b> ·
+        {% if benchmark.diff_pct <= -3 %}tuman o'rtachasidan <b style="color:var(--green)">{{ -benchmark.diff_pct }}% arzon</b>
+        {% elif benchmark.diff_pct >= 3 %}tuman o'rtachasidan {{ benchmark.diff_pct }}% yuqori
+        {% else %}tuman o'rtachasi darajasida{% endif %}
+        <span class="muted">({{ p.district }}: {{ money(benchmark.median) }} $)</span></div>
+      {% endif %}
       <hr>
       {% if p.status == 'sold' %}
-        <p><b>Bu uy sotilgan.</b> O'xshash variantlarni pastda ko'ring yoki ariza qoldiring.</p>
+        <p><b>Bu uy {{ 'ijaraga berilgan' if p.deal == 'rent' else 'sotilgan' }}.</b> O'xshash variantlarni pastda ko'ring yoki ariza qoldiring.</p>
         {{ lead_form(p.id, button='Shunga o\'xshash uy kerak') }}
       {% else %}
         <h3>Ko'rishga yoziling</h3>
@@ -87,7 +94,20 @@
         <a class="btn btn--tg btn--block" href="https://t.me/{{ site.bot_username }}?start=obj_{{ p.id }}">Telegramda yozish</a>
         {% endif %}
       </div>
-      <p class="tiny muted center">E'lon #{{ p.id }} · {{ p.views_count }} marta ko'rilgan</p>
+      {% if p.deal == 'sale' and p.status != 'sold' %}
+      <form class="calc" data-calc onsubmit="return false">
+        <h3>Ipoteka kalkulyatori</h3>
+        <div class="row">
+          <label class="field"><span>Boshlang'ich, %</span><input name="down" value="30" inputmode="numeric"></label>
+          <label class="field"><span>Muddat, yil</span><input name="years" value="15" inputmode="numeric"></label>
+        </div>
+        <label class="field" style="margin-top:10px"><span>Yillik foiz, %</span><input name="rate" value="17" inputmode="decimal"></label>
+        <input type="hidden" name="price" value="{{ p.price_usd }}">
+        <output>—</output>
+        <p class="tiny muted" style="margin:4px 0 0">Taxminiy oylik to'lov. Aniq shartlarni bank belgilaydi.</p>
+      </form>
+      {% endif %}
+      <p class="tiny muted center" style="margin-top:12px">E'lon #{{ p.id }} · {{ p.views_count }} marta ko'rilgan</p>
     </div>
   </aside>
 </section>
@@ -97,5 +117,11 @@
   <div class="section__head"><h2>O'xshash e'lonlar</h2></div>
   <div class="grid">{% for x in similar %}{{ card(x, site) }}{% endfor %}</div>
 </section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if p.lat and p.lng %}
+<script src="/static/vendor/leaflet/leaflet.js" defer></script>
+<script src="/static/js/map.js?v={{ version }}" defer></script>
 {% endif %}
 {% endblock %}

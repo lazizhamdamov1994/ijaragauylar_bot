@@ -2,12 +2,18 @@
 
 Rieltor uchun yagona tizim. Bitta baza fayli, bitta server — **o'zi bilan olib yuriladi**: alohida baza yoki Redis o'rnatish shart emas.
 
-- **Telegram bot.** Mijozlar uchun: katalog, bosqichli qidiruv, qidiruvga obuna, ko'rishga yozilish, uy sotish arizasi.
-  Agentlar uchun: e'lon qo'shish, o'z e'lonlarini boshqarish, shaxsiy KPI.
-- **Web sayt.** Katalog va filtrlar, e'lon sahifasi (galereya, xarita), lid formasi, SEO (sitemap, schema.org, Open Graph).
-- **Admin panel** (`/admin`). KPI dashboard, CRM (lid bosqichlari), e'lonlar va moderatsiya, agentlar va oylik rejalar, **barcha sozlamalar**.
-- **Worker.** Rasmlarni siqish va watermark qo'yish, videoni 720p ga o'tkazish, kanalga jadval bo'yicha avtopost
-  (sotilmaganlarni qayta chiqarish), ko'rsatuv eslatmalari, lidga javob muddati (SLA) nazorati, disk nazorati.
+- **Sotuv va ijara.** Har bir e'lon sotuv yoki ijara (oylik narx, depozit, muddat, kommunal, mebel, uy hayvonlari).
+- **Telegram bot.** Mijozlar uchun: katalog (sotuv/ijara), bosqichli qidiruv va obuna, saqlash, ko'rishga yozilish, uy sotish arizasi.
+  Xodimlar uchun: e'lon qo'shish (rasm, video, lokatsiya), mening lidlarim (issiqlari birinchi), keyingi qadam va rad sababi tugmalari,
+  topshiriqlarim, shaxsiy KPI ball. Xodim taklif havolasi orqali ulanadi; guruh/kanal botni qo'shish bilan ulanadi.
+- **Web sayt.** Sharqona oltin dizayn, sotuv/ijara katalogi va filtrlar, interaktiv xarita, e'lon sahifasi (galereya, video, bozor narxi
+  bilan solishtirish, ipoteka kalkulyatori), lid formasi, SEO (sitemap, schema.org, Open Graph).
+- **Admin panel** (`/admin`). Rollar: rahbar, admin, moderator. Bosh sahifa, CRM (lid kartochkasi: tarix, izoh, qo'ng'iroq, keyingi qadam,
+  ko'rsatuvlar, topshiriqlar, mos e'lonlar), topshiriqlar (muddat, ustuvorlik), tahlil va vaznli KPI (A–D), e'lonlar, xodimlar,
+  sozlamalar (bot token, kanallar, guruhlar — «Ulanishlarni tekshirish»), API va webhooklar, tizim holati (RAM, disk, zaxira).
+- **REST API** (`/api/docs`). E'lonlar, lid qo'shish, bosqich, KPI; kalitlar va ruxsatlar paneldan; webhooklar HMAC imzo bilan.
+- **Worker.** Rasm/video, kanalga avtopost (albom + matn, sotilganda «SOTILDI»), eslatmalar (ko'rsatuv, topshiriq, keyingi qadam),
+  lid javob muddati (SLA), kunlik hisobot rahbarga, RAM/disk/servis ogohlantirishi, har kuni avtomatik zaxira.
 
 ## Texnologiyalar
 
@@ -38,7 +44,7 @@ Hamma ma'lumot bitta `data/` papkasida: baza, rasmlar, zaxiralar. Loyihani ko'ch
 
 | Ssenariy | Natija |
 |---|---|
-| **1000 ta bir vaqtdagi tashrifchi** (sahifalar orasida 1–3 soniya) | 474 so'rov/s, mediana **1 ms**, p99 **49 ms**, server xatosi **0** |
+| **1000 ta bir vaqtdagi tashrifchi** (sahifalar orasida 1–3 soniya) | 475 so'rov/s, mediana **2 ms**, p99 **60 ms**, server xatosi **0** |
 
 Tayyor HTML har jarayon xotirasida saqlanadi; kesh eskirganda sahifani faqat bitta so'rov quradi (single-flight);
 baza ulanishi render paytida band bo'lib turmaydi; ko'rishlar soni xotirada yig'ilib, 30 soniyada bir yoziladi.

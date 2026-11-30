@@ -120,8 +120,10 @@ async def main():
     async with session_scope() as s:  # oldingi sinov qoldiqlarini tozalash
         await s.execute(delete(Agent).where(Agent.tg_id.in_([AGENT, ADMIN, 5010])))
         await s.execute(delete(DbUser).where(DbUser.tg_id.in_([AGENT, ADMIN, CLIENT])))
+    from nihol.models import Webhook as Wh
     async with session_scope() as s:
         await s.execute(delete(Job))
+        await s.execute(delete(Wh))
     await kv_delete_prefix("slot:")
     async with session_scope() as s:
         s.add(Agent(full_name="Sardor agent", tg_id=AGENT, target_leads=10, target_deals=2))
@@ -422,7 +424,7 @@ async def main():
     expected = "sha256=" + hmac_m.new(b"sir123", req.content, hashlib.sha256).hexdigest()
     assert req.headers["X-Nihol-Signature"] == expected and req.headers["X-Nihol-Event"] == "property.status_changed"
     body = orjson.loads(req.content)
-    assert body["data"]["id"] == pid and body["data"]["status"] == "sold" and "owner_phone" not in body["data"]
+    assert body["data"]["id"] == pid and body["data"]["status"] == "sold" and "owner_phone" not in body["data"], (pid, body["event"], body["data"].get("id"), body["data"].get("status"))
     async with session_scope() as s:
         assert (await s.get(Webhook, hook.id)).last_status == 200
     worker.httpx.AsyncClient = real_client

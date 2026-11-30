@@ -3,43 +3,64 @@
 {% block content %}
 <section class="hero">
   <div class="wrap hero__in">
-    <p class="eyebrow">{{ total }} ta e'lon sotuvda</p>
-    <h1>Toshkentda o'zingizga mos<br>uyni <em>xotirjam</em> toping</h1>
-    <p class="hero__lead">Har bir e'lon rieltor tomonidan tekshirilgan. Ko'rishga yoziling — qolganini biz hal qilamiz.</p>
+    <p class="eyebrow">Toshkentda ishonchli ko'chmas mulk</p>
+    <h1>Orzuingizdagi uyni <em>xotirjam</em> toping — sotib oling yoki ijaraga oling</h1>
+    <p class="hero__lead">Har bir e'lon rieltor tomonidan tekshirilgan. Ko'rishga yoziling — hujjatlardan notariusgacha biz hamrohmiz.</p>
     {{ search_form(None, site) }}
     <ul class="quick">
-      {% for k, v in TYPE_LABELS.items() %}<li><a href="/uylar?type={{ k }}">{{ v }}</a></li>{% endfor %}
+      <li><a href="/uylar?deal=sale&type=apartment">Kvartira sotib olish</a></li>
+      <li><a href="/uylar?deal=rent&type=apartment">Kvartira ijarasi</a></li>
+      <li><a href="/uylar?deal=sale&type=house">Hovli uylar</a></li>
+      <li><a href="/uylar?deal=sale&mortgage=1">Ipotekaga</a></li>
+      <li><a href="/xarita">🗺 Xaritada qidirish</a></li>
     </ul>
+    <div class="hero__stats">
+      <div><b>{{ sale_total }}</b><span>uy sotuvda</span></div>
+      <div><b>{{ rent_total }}</b><span>uy ijarada</span></div>
+      <div><b>15 daq</b><span>ichida javob beramiz</span></div>
+    </div>
   </div>
 </section>
 
 <section class="wrap section">
   <div class="section__head">
-    <h2>Yangi e'lonlar</h2>
-    <a class="link-arrow" href="/uylar">Barchasini ko'rish</a>
+    <div><p class="eyebrow">Sotuv</p><h2>Yangi sotuvdagi uylar</h2></div>
+    <a class="link-arrow" href="/uylar?deal=sale">Barchasi</a>
   </div>
-  {% if latest %}
-  <div class="grid">{% for p in latest %}{{ card(p, site) }}{% endfor %}</div>
-  {% else %}
-  <p class="empty">Hozircha e'lonlar yo'q. Tez orada qo'shiladi.</p>
-  {% endif %}
+  {% if latest_sale %}
+  <div class="grid">{% for p in latest_sale %}{{ card(p, site) }}{% endfor %}</div>
+  {% else %}<p class="empty">Hozircha sotuvdagi e'lonlar yo'q. Tez orada qo'shiladi.</p>{% endif %}
 </section>
 
 <section class="wrap section">
+  <div class="section__head">
+    <div><p class="eyebrow">Ijara</p><h2>Ijaraga beriladigan uylar</h2></div>
+    <a class="link-arrow" href="/uylar?deal=rent">Barchasi</a>
+  </div>
+  {% if latest_rent %}
+  <div class="grid">{% for p in latest_rent %}{{ card(p, site) }}{% endfor %}</div>
+  {% else %}<p class="empty">Hozircha ijaradagi e'lonlar yo'q.</p>{% endif %}
+</section>
+
+<section class="wrap section">
+  <div class="section__head center" style="justify-content:center;text-align:center">
+    <div><p class="eyebrow">Nega aynan biz</p><h2>Uy masalasi — ishonchli qo'llarda</h2><div class="ornament"></div></div>
+  </div>
   <div class="features">
-    <div class="feature"><span class="feature__ic">✓</span><h3>Tekshirilgan e'lonlar</h3><p>Hujjatlari va egasi tekshirilgan uylar. Soxta e'lon yo'q.</p></div>
-    <div class="feature"><span class="feature__ic">⌁</span><h3>Tez javob</h3><p>Ariza qoldirsangiz, mutaxassis 15 daqiqa ichida bog'lanadi.</p></div>
-    <div class="feature"><span class="feature__ic">⚖</span><h3>Bitimgacha hamroh</h3><p>Ko'rsatuvdan notariusgacha — barcha bosqichlarda yordam beramiz.</p></div>
+    <div class="feature"><span class="feature__ic">✓</span><h3>Tekshirilgan e'lonlar</h3><p>Hujjatlari va egasi tekshirilgan uylar. Soxta e'lon va "dallol narxi" yo'q.</p></div>
+    <div class="feature"><span class="feature__ic">⚡</span><h3>15 daqiqada javob</h3><p>Ariza qoldirsangiz, mutaxassis darhol bog'lanadi — ish vaqtida 15 daqiqa ichida.</p></div>
+    <div class="feature"><span class="feature__ic">⚖</span><h3>Bozor narxi tahlili</h3><p>Tumandagi 1 m² narxi bilan solishtirib, adolatli narxni aytamiz.</p></div>
+    <div class="feature"><span class="feature__ic">🤝</span><h3>Bitimgacha hamroh</h3><p>Ko'rsatuvdan notariusgacha — barcha bosqichlarda yordam beramiz.</p></div>
   </div>
 </section>
 
 <section class="wrap section">
   <div class="cta">
     <div>
-      <h2>Uyingizni sotmoqchimisiz?</h2>
-      <p>Ariza qoldiring — baholab, xaridor topib beramiz.</p>
+      <h2>Uyingizni sotmoqchi yoki ijaraga bermoqchimisiz?</h2>
+      <p>Ariza qoldiring — bepul baholab, sifatli suratga olib, xaridor yoki ijarachi topib beramiz.</p>
     </div>
-    <a class="btn btn--light btn--lg" href="/sotmoqchiman">Ariza qoldirish</a>
+    <a class="btn btn--primary btn--lg" href="/sotmoqchiman">Ariza qoldirish</a>
   </div>
 </section>
 {% endblock %}
