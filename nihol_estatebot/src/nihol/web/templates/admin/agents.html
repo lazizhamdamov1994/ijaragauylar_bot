@@ -1,0 +1,35 @@
+{% extends "admin/base.html" %}
+{% block title %}Agentlar{% endblock %}
+{% block content %}
+<h1>Agentlar va KPI rejalari</h1>
+<p class="muted">Telegram ID — agent botda e'lon qo'shishi va lidlarni olishi uchun. ID'ni @userinfobot orqali bilish mumkin.</p>
+
+{% macro agent_form(a=None) %}
+<form method="post" action="/admin/agents" class="card form-grid">
+  <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
+  {% if a %}<input type="hidden" name="id" value="{{ a.id }}">{% endif %}
+  <label>F.I.Sh<input name="full_name" value="{{ a.full_name if a else '' }}" required></label>
+  <label>Telefon<input name="phone" value="{{ a.phone or '' if a else '' }}"></label>
+  <label>Telegram ID<input name="tg_id" value="{{ a.tg_id or '' if a else '' }}" inputmode="numeric"></label>
+  <label>Reja: lidlar/oy<input name="target_leads" value="{{ a.target_leads if a else 0 }}" inputmode="numeric"></label>
+  <label>Reja: ko'rsatuv/oy<input name="target_viewings" value="{{ a.target_viewings if a else 0 }}" inputmode="numeric"></label>
+  <label>Reja: bitim/oy<input name="target_deals" value="{{ a.target_deals if a else 0 }}" inputmode="numeric"></label>
+  <label>Komissiya, %<input name="commission_percent" value="{{ a.commission_percent if a else 0 }}"></label>
+  <label>Admin login<input name="login" value="{{ a.login or '' if a else '' }}" autocomplete="off"></label>
+  <label>Yangi parol<input name="password" type="password" autocomplete="new-password" placeholder="o'zgartirmaslik uchun bo'sh"></label>
+  <label class="chk"><input type="checkbox" name="is_active" {% if not a or a.is_active %}checked{% endif %}> Faol</label>
+  <label class="chk"><input type="checkbox" name="is_admin" {% if a and a.is_admin %}checked{% endif %}> Admin huquqi</label>
+  <button class="btn">{{ 'Saqlash' if a else '+ Agent qo\'shish' }}</button>
+</form>
+{% endmacro %}
+
+{% for a in items %}
+<details class="agent" {% if loop.first %}open{% endif %}>
+  <summary><b>{{ a.full_name }}</b> {% if a.is_admin %}<span class="tag">admin</span>{% endif %}{% if not a.is_active %}<span class="tag tag--off">nofaol</span>{% endif %}
+    <span class="muted">{{ a.phone or '' }}</span></summary>
+  {{ agent_form(a) }}
+</details>
+{% endfor %}
+<h2>Yangi agent</h2>
+{{ agent_form() }}
+{% endblock %}

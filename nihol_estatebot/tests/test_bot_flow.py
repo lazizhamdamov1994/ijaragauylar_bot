@@ -1,0 +1,217 @@
+"""Bot + worker oqimini Telegram serverisiz sinash (soxta sessiya so'rovlarni yozib oladi).
+
+Ishga tushirish: PYTHONPATH=src python tests/test_bot_flow.py   (PostgreSQL va Redis kerak)
+"""
+import asyncio
+import io
+import itertools
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from aiogram import Bot, Dispatcher
+from aiogram.client.session.base import BaseSession
+from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.methods import (
+    AnswerCallbackQuery, EditMessageReplyMarkup, EditMessageText, GetFile, GetMe, SendMediaGroup,
+    SendMessage, SendPhoto, SetMyCommands,
+)
+from aiogram.types import Chat, File, Message, PhotoSize, Update, User as TgUser
+from PIL import Image
+from sqlalchemy import func, select
+
+from nihol.bot.common import ContextMiddleware
+from nihol.bot.handlers import agent as agent_h, client as client_h
+from nihol.cache import Q_MEDIA, Q_NOTIFY, redis
+from nihol.db import engine, session_scope
+from nihol.models import Agent, Lead, Property, PropertyMedia, SavedSearch, Viewing
+from nihol.services import settings as st
+from nihol.worker import main as worker
+
+ids = itertools.count(1000)
+SENT: list = []
+
+
+def jpeg() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (1600, 1200), (120, 160, 200)).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+class FakeSession(BaseSession):
+    async def close(self):
+        pass
+
+    async def make_request(self, bot, method, timeout=None):
+        SENT.append(method)
+        chat = Chat(id=getattr(method, "chat_id", 1) if isinstance(getattr(method, "chat_id", 1), int) else -100, type="private")
+        if isinstance(method, GetMe):
+            return TgUser(id=42, is_bot=True, first_name="Nihol", username="nihol_estatebot")
+        if isinstance(method, (SendMessage, EditMessageText, EditMessageReplyMarkup)):
+            return Message(message_id=next(ids), date=datetime.now(), chat=chat, text="ok")
+        if isinstance(method, SendPhoto):
+            return Message(message_id=next(ids), date=datetime.now(), chat=chat,
+                           photo=[PhotoSize(file_id=f"wm_{next(ids)}", file_unique_id="u", width=1, height=1)])
+        if isinstance(method, SendMediaGroup):
+            return [Message(message_id=next(ids), date=datetime.now(), chat=chat,
+                            photo=[PhotoSize(file_id=f"wm_{next(ids)}", file_unique_id="u", width=1, height=1)])
+                    for _ in method.media]
+        if isinstance(method, GetFile):
+            return File(file_id=method.file_id, file_unique_id="u", file_path=f"photos/{method.file_id}.jpg")
+        if isinstance(method, (AnswerCallbackQuery, SetMyCommands)):
+            return True
+        raise AssertionError(f"kutilmagan so'rov: {type(method).__name__}")
+
+    async def stream_content(self, url, headers=None, timeout=30, chunk_size=65536, raise_for_status=True):
+        yield jpeg()
+
+
+def user(uid, name="Test"):
+    return {"id": uid, "is_bot": False, "first_name": name}
+
+
+def msg_update(uid, text=None, **extra):
+    m = {"message_id": next(ids), "date": int(datetime.now().timestamp()), "chat": {"id": uid, "type": "private"},
+         "from": user(uid)}
+    if text is not None:
+        m["text"] = text
+        if text.startswith("/"):
+            m["entities"] = [{"type": "bot_command", "offset": 0, "length": len(text.split()[0])}]
+    m.update(extra)
+    return Update(update_id=next(ids), message=m)
+
+
+def cb_update(uid, data):
+    return Update(update_id=next(ids), callback_query={
+        "id": str(next(ids)), "from": user(uid), "chat_instance": "x", "data": data,
+        "message": {"message_id": next(ids), "date": int(datetime.now().timestamp()),
+                    "chat": {"id": uid, "type": "private"}, "text": "x"}})
+
+
+def texts(chat_id):
+    return [(getattr(m, "text", None) or getattr(m, "caption", None) or "") for m in SENT if str(getattr(m, "chat_id", None)) == str(chat_id)
+            and isinstance(m, (SendMessage, SendPhoto, EditMessageText))]
+
+
+async def main():
+    AGENT, ADMIN, CLIENT, ADMIN_CHAT = 5001, 5002, 5003, -100777
+    now = datetime.now(ZoneInfo("Asia/Tashkent"))
+    await st.save({"bot_token": "123:TEST", "admin_chat_id": str(ADMIN_CHAT), "channel_id": "@nihol_test",
+                   "bot_username": "nihol_estatebot", "require_moderation": "on", "lead_assign_mode": "owner",
+                   "post_times": f"{now:%H:%M}", "posts_per_slot": "50", "channel_autopost": "on"})
+    from sqlalchemy import delete
+    from nihol.models import User as DbUser
+    async with session_scope() as s:  # oldingi sinov qoldiqlarini tozalash
+        await s.execute(delete(Agent).where(Agent.tg_id.in_([AGENT, ADMIN])))
+        await s.execute(delete(DbUser).where(DbUser.tg_id.in_([AGENT, ADMIN, CLIENT])))
+    await redis.delete(Q_MEDIA, Q_NOTIFY, f"nihol:agent:{AGENT}", f"nihol:agent:{ADMIN}",
+                       *[k async for k in redis.scan_iter("nihol:slot:*")])
+    async with session_scope() as s:
+        s.add(Agent(full_name="Sardor agent", tg_id=AGENT, target_leads=10, target_deals=2))
+        s.add(Agent(full_name="Bosh admin TG", tg_id=ADMIN, is_admin=True))
+
+    bot = Bot("123:TEST", session=FakeSession())
+    worker._bot, worker._bot_token = bot, "123:TEST"
+    dp = Dispatcher(storage=MemoryStorage())
+    dp.update.outer_middleware(ContextMiddleware())
+    dp.include_router(agent_h.router)
+    dp.include_router(client_h.router)
+    feed = lambda u: dp.feed_update(bot, u)  # noqa: E731
+
+    # 1) Agent e'lon qo'shadi
+    await feed(msg_update(AGENT, "/start"))
+    assert any("Xush kelibsiz".lower() in t.lower() for t in texts(AGENT)), texts(AGENT)
+    for u in [msg_update(AGENT, "➕ E'lon qo'shish"), cb_update(AGENT, "ad:type:apartment"),
+              cb_update(AGENT, "ad:d:Chilonzor"), cb_update(AGENT, "ad:r:3"), msg_update(AGENT, "75,5"),
+              msg_update(AGENT, "4/9"), msg_update(AGENT, "85 000"), msg_update(AGENT, "Novza metrosi yonida"),
+              msg_update(AGENT, "Evro ta'mir, hujjatlari tayyor"), msg_update(AGENT, "Akmal +998901112233")]:
+        await feed(u)
+    for i in range(3):
+        await feed(msg_update(AGENT, photo=[{"file_id": f"orig_{i}", "file_unique_id": f"o{i}", "width": 1600, "height": 1200}]))
+    await feed(cb_update(AGENT, "ad:media_done"))
+    await feed(cb_update(AGENT, "ad:mortgage"))
+    await feed(cb_update(AGENT, "ad:save"))
+    async with session_scope() as s:
+        p = (await s.execute(select(Property).order_by(Property.id.desc()))).unique().scalars().first()
+        if p.status != "moderation":
+            print("\n".join(texts(AGENT)))
+        assert p.status == "moderation" and p.rooms == 3 and p.area_m2 == 75.5 and p.floor == 4 and p.price_usd == 85000, p.__dict__
+        assert p.mortgage and p.owner_phone == "+998901112233" and len(p.media) == 3
+        pid = p.id
+    print(f"✓ agent e'lon qo'shdi: #{pid}, holat=moderation, 3 rasm navbatda ({await redis.llen(Q_MEDIA)})")
+
+    # 2) Worker rasmlarni qayta ishlaydi
+    for _ in range(3):
+        await worker.media_once()
+    async with session_scope() as s:
+        statuses = [m.status for m in (await s.execute(select(PropertyMedia).where(PropertyMedia.property_id == pid))).scalars()]
+    assert statuses == ["ready"] * 3, statuses
+    print("✓ worker: 3 rasm yuklab olindi, siqildi, watermark qo'yildi")
+
+    # 3) Moderatsiya bildirishnomasi admin guruhga, admin tasdiqlaydi
+    await worker.notify_once()
+    assert any("Moderatsiya" in t for t in texts(ADMIN_CHAT)), texts(ADMIN_CHAT)
+    await feed(cb_update(AGENT, f"mod:{pid}:ok"))  # oddiy agent tasdiqlay olmaydi
+    async with session_scope() as s:
+        assert (await s.get(Property, pid)).status == "moderation"
+    await feed(cb_update(ADMIN, f"mod:{pid}:ok"))
+    async with session_scope() as s:
+        assert (await s.get(Property, pid)).status == "published"
+    print("✓ moderatsiya: agent tasdiqlay olmadi, admin tasdiqladi -> sotuvda")
+
+    # 4) Mijoz kanaldagi havola orqali keladi va ko'rishga yoziladi
+    await feed(msg_update(CLIENT, f"/start obj_{pid}"))
+    assert any(isinstance(m, SendPhoto) and m.chat_id == CLIENT for m in SENT), "kartochka yuborilmadi"
+    day = (now + timedelta(days=1)).date().isoformat()
+    await feed(cb_update(CLIENT, f"view:{pid}"))
+    await feed(cb_update(CLIENT, f"vday:{day}"))
+    await feed(cb_update(CLIENT, f"vtime:{day}T15:00"))
+    await feed(msg_update(CLIENT, contact={"phone_number": "998935554433", "first_name": "Mijoz", "user_id": CLIENT}))
+    async with session_scope() as s:
+        lead = (await s.execute(select(Lead).order_by(Lead.id.desc()))).unique().scalars().first()
+        agent_row = (await s.execute(select(Agent).where(Agent.tg_id == AGENT))).scalars().first()
+        v = (await s.execute(select(Viewing).where(Viewing.lead_id == lead.id))).scalars().first()
+    assert lead.phone == "+998935554433" and lead.property_id == pid and lead.agent_id == agent_row.id, lead.__dict__
+    assert v and v.scheduled_at.astimezone(ZoneInfo("Asia/Tashkent")).hour == 15
+    assert any("Yozildingiz" in t for t in texts(CLIENT))
+    print(f"✓ mijoz ko'rishga yozildi: lid #{lead.id} e'lon egasi agentga biriktirildi, ko'rsatuv {day} 15:00")
+
+    # 5) Lid bildirishnomasi agentga, agent "Bog'landim" bosadi
+    while await redis.llen(Q_NOTIFY):
+        await worker.notify_once()
+    assert any("Yangi lid" in t for t in texts(AGENT)), [(type(m).__name__, getattr(m, "chat_id", None), (getattr(m, "text", "") or "")[:40]) for m in SENT[-8:]]
+    await feed(cb_update(AGENT, f"lead:{lead.id}:contacted"))
+    async with session_scope() as s:
+        l2 = await s.get(Lead, lead.id)
+        assert l2.stage == "contacted" and l2.first_contact_at
+    print("✓ agent lidni oldi va «Bog'landim» bosdi (javob tezligi KPI uchun vaqt yozildi)")
+
+    # 6) Kanalga jadval bo'yicha post
+    await worker.channel_once()
+    posts = [m for m in SENT if isinstance(m, SendPhoto) and m.chat_id == "@nihol_test"]
+    assert posts, "kanalga post chiqmadi"
+    async with session_scope() as s:
+        p = await s.get(Property, pid)
+    assert p.post_count == 1
+    await worker.channel_once()  # shu slot ikkinchi marta ishlamasligi kerak
+    assert len([m for m in SENT if isinstance(m, SendPhoto) and m.chat_id == "@nihol_test"]) == len(posts)
+    print(f"✓ kanal: slot {now:%H:%M} da {len(posts)} ta post, slot takrorlanmadi")
+
+    # 7) Qidiruv + obuna
+    await feed(msg_update(CLIENT, "🔍 Qidiruv"))
+    for d in ["sf:type:apartment", "sf:district:Chilonzor", "sf:rooms:3", "sf:price_max:100000", "sub:save"]:
+        await feed(cb_update(CLIENT, d))
+    async with session_scope() as s:
+        assert (await s.execute(select(func.count(SavedSearch.id)))).scalar_one() == 1
+    print("✓ qidiruv bosqichlari va obuna saqlandi")
+
+    # 8) KPI va uy ishlari
+    await feed(msg_update(AGENT, "📊 Mening KPI"))
+    assert any("Lidlar" in t for t in texts(AGENT))
+    await worker.house_once()
+    await worker.views_once()
+    print("✓ agent KPI xabari, worker uy ishlari xatosiz")
+    print(f"\nJami Telegram so'rovlari: {len(SENT)}")
+    await engine.dispose()
+
+
+asyncio.run(main())

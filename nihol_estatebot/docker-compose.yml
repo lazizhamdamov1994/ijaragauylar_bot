@@ -1,0 +1,115 @@
+# Nihol Estate — bitta serverda to'liq tizim (2 vCPU / 4 GB RAM uchun sozlangan).
+# Ishga tushirish:  docker compose up -d --build
+# Har bir servisga xotira chegarasi qo'yilgan: bittasi "shishsa" ham server qotmaydi.
+
+x-app: &app
+  build: .
+  image: nihol-app
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+asyncpg://nihol:${POSTGRES_PASSWORD}@db:5432/nihol
+    REDIS_URL: redis://redis:6379/0
+    MEDIA_ROOT: /data/media
+  volumes:
+    - media:/data/media
+  restart: unless-stopped
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    migrate: { condition: service_completed_successfully }
+  logging: &logging
+    driver: json-file
+    options: { max-size: "20m", max-file: "3" }   # loglar diskni to'ldirmaydi
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: nihol
+      POSTGRES_USER: nihol
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    command: >
+      postgres -c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=8MB
+               -c maintenance_work_mem=64MB -c max_connections=80 -c random_page_cost=1.1
+               -c log_min_duration_statement=500
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nihol -d nihol"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 900m
+    logging: *logging
+
+  redis:
+    image: valkey/valkey:8-alpine   # Redis bilan 100% mos, ochiq litsenziyali
+    # volatile-lru: xotira to'lsa faqat muddatli kesh kalitlari o'chadi, navbatlar (lid, media) hech qachon o'chmaydi
+    command: valkey-server --appendonly yes --maxmemory 128mb --maxmemory-policy volatile-lru
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 200m
+    logging: *logging
+
+  migrate:
+    image: nihol-app
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://nihol:${POSTGRES_PASSWORD}@db:5432/nihol
+    command: alembic upgrade head
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  web:
+    <<: *app
+    command: >
+      uvicorn nihol.web.app:app --host 0.0.0.0 --port 8000 --workers 3
+              --proxy-headers --forwarded-allow-ips=* --no-server-header --timeout-keep-alive 15
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      retries: 3
+    mem_limit: 700m
+
+  bot:
+    <<: *app
+    command: python -m nihol.bot.main
+    mem_limit: 300m
+
+  worker:
+    <<: *app
+    command: python -m nihol.worker.main
+    mem_limit: 500m
+    cpus: 1.0   # video siqilganda sayt sekinlashmasligi uchun
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./src/nihol/web/static:/srv/static:ro
+      - media:/srv/media:ro
+      - caddydata:/data
+    depends_on: [web]
+    restart: unless-stopped
+    mem_limit: 150m
+    logging: *logging
+
+volumes:
+  pgdata:
+  redisdata:
+  media:
+  caddydata:

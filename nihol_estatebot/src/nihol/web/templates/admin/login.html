@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex"><title>Kirish · Nihol admin</title>
+  <link rel="stylesheet" href="/static/css/admin.css?v={{ version }}">
+</head>
+<body class="login">
+  <form method="post" action="/admin/login" class="box">
+    <div class="side__logo">Nihol <span>admin</span></div>
+    {% if error %}<p class="alert alert--err">{{ error }}</p>{% endif %}
+    <label>Login<input name="login" autocomplete="username" required autofocus></label>
+    <label>Parol<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn">Kirish</button>
+  </form>
+</body>
+</html>

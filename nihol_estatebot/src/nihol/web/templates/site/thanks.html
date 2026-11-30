@@ -1,0 +1,15 @@
+{% extends "site/base.html" %}
+{% block title %}Rahmat — {{ site.site_name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<section class="wrap empty empty--page">
+  {% if ok %}
+  <h1>Rahmat! ✅</h1>
+  <p>Arizangiz qabul qilindi. Mutaxassisimiz tez orada siz bilan bog'lanadi.</p>
+  {% else %}
+  <h1>Ariza yuborilmadi</h1>
+  <p>Telefon raqamni tekshirib, qayta urinib ko'ring yoki bizga qo'ng'iroq qiling: {{ site.contact_phone }}</p>
+  {% endif %}
+  <a class="btn btn--primary" href="/uylar">Uylarni ko'rish</a>
+</section>
+{% endblock %}

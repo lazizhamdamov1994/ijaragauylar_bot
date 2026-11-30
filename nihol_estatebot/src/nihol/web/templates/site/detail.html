@@ -1,0 +1,101 @@
+{% extends "site/base.html" %}
+{% from "site/_macros.html" import card, lead_form %}
+{% block title %}{{ headline(p) }} — {{ money(p.price_usd) }} $ | {{ site.site_name }}{% endblock %}
+{% block description %}{{ headline(p) }}. {% for k, v in specs(p)[2:5] %}{{ k }}: {{ v }}. {% endfor %}Narxi {{ money(p.price_usd) }} $.{% endblock %}
+{% block og_image %}{% if p.cover %}<meta property="og:image" content="{{ base_url }}{{ p.cover.url('lg') }}">{% endif %}{% endblock %}
+{% block head %}
+{% if p.status == 'sold' %}<meta name="robots" content="noindex">{% endif %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Product","name":{{ headline(p)|tojson }},
+ "description":{{ (p.description or headline(p))|truncate(300)|tojson }},
+ {% if p.cover %}"image":"{{ base_url }}{{ p.cover.url('lg') }}",{% endif %}
+ "offers":{"@type":"Offer","priceCurrency":"USD","price":"{{ p.price_usd }}",
+   "availability":"https://schema.org/{{ 'SoldOut' if p.status == 'sold' else 'InStock' }}"}}
+</script>
+{% endblock %}
+{% block content %}
+{% set photos = p.media|selectattr('kind', 'equalto', 'photo')|selectattr('status', 'equalto', 'ready')|list %}
+{% set videos = p.media|selectattr('kind', 'equalto', 'video')|selectattr('status', 'equalto', 'ready')|list %}
+<div class="wrap crumbs"><a href="/uylar">Uylar</a> / <a href="/uylar?district={{ p.district|urlencode }}">{{ p.district }}</a> / #{{ p.id }}</div>
+
+<section class="wrap detail">
+  <div class="detail__main">
+    <div class="gallery" data-gallery>
+      <div class="gallery__track">
+        {% for m in photos %}
+        <figure class="gallery__slide">
+          <img src="{{ m.url('lg') }}" srcset="{{ m.url('md') }} 1024w, {{ m.url('lg') }} 1600w" sizes="(max-width: 900px) 100vw, 66vw"
+               alt="{{ headline(p) }} — rasm {{ loop.index }}" {% if not loop.first %}loading="lazy"{% endif %} decoding="async">
+        </figure>
+        {% endfor %}
+        {% for v in videos %}
+        <figure class="gallery__slide"><video src="{{ v.url('video') }}" poster="{{ v.url() }}" controls preload="none" playsinline></video></figure>
+        {% endfor %}
+        {% if not photos and not videos %}<figure class="gallery__slide"><div class="ph ph--lg"></div></figure>{% endif %}
+      </div>
+      {% if photos|length + videos|length > 1 %}
+      <button class="gallery__nav gallery__nav--prev" type="button" aria-label="Oldingi">‹</button>
+      <button class="gallery__nav gallery__nav--next" type="button" aria-label="Keyingi">›</button>
+      <div class="gallery__thumbs">
+        {% for m in photos %}<button type="button" data-i="{{ loop.index0 }}"><img src="{{ m.url('sm') }}" alt="" loading="lazy"></button>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <header class="detail__head">
+      <span class="badge badge--{{ p.status }}">{{ STATUS_LABELS[p.status] }}</span>
+      <h1>{{ headline(p) }}</h1>
+      {% if p.landmark %}<p class="muted">📍 {{ p.landmark }}</p>{% endif %}
+    </header>
+
+    <dl class="specs">
+      {% for k, v in specs(p) %}<div><dt>{{ k }}</dt><dd>{{ v }}</dd></div>{% endfor %}
+    </dl>
+
+    {% if p.description %}
+    <h2 class="h3">Tavsif</h2>
+    <div class="prose">{{ p.description|e|replace('\n', '<br>'|safe) }}</div>
+    {% endif %}
+
+    {% if p.lat and p.lng %}
+    <h2 class="h3">Joylashuv</h2>
+    <div class="map">
+      <iframe title="Xarita" loading="lazy" referrerpolicy="no-referrer"
+        src="https://www.openstreetmap.org/export/embed.html?bbox={{ p.lng - 0.008 }}%2C{{ p.lat - 0.005 }}%2C{{ p.lng + 0.008 }}%2C{{ p.lat + 0.005 }}&amp;layer=mapnik&amp;marker={{ p.lat }}%2C{{ p.lng }}"></iframe>
+    </div>
+    <p class="tiny muted">Xaritada taxminiy joylashuv ko'rsatilgan. Aniq manzil ko'rsatuv vaqtida beriladi.</p>
+    {% endif %}
+  </div>
+
+  <aside class="detail__side">
+    <div class="side-card">
+      <div class="price price--xl">{{ money(p.price_usd) }} $</div>
+      {% if site.usd_rate %}<div class="price-uzs">≈ {{ money(p.price_usd * site.usd_rate) }} so'm</div>{% endif %}
+      {% if p.price_negotiable %}<p class="muted tiny">Narx kelishiladi</p>{% endif %}
+      {% if p.area_m2 %}<p class="muted tiny">1 m² ≈ {{ money((p.price_usd / p.area_m2)|round|int) }} $</p>{% endif %}
+      <hr>
+      {% if p.status == 'sold' %}
+        <p><b>Bu uy sotilgan.</b> O'xshash variantlarni pastda ko'ring yoki ariza qoldiring.</p>
+        {{ lead_form(p.id, button='Shunga o\'xshash uy kerak') }}
+      {% else %}
+        <h3>Ko'rishga yoziling</h3>
+        {{ lead_form(p.id) }}
+      {% endif %}
+      <div class="side-card__alt">
+        <a class="btn btn--ghost btn--block" href="tel:{{ site.contact_phone|replace(' ', '') }}">📞 {{ site.contact_phone }}</a>
+        {% if site.bot_username %}
+        <a class="btn btn--tg btn--block" href="https://t.me/{{ site.bot_username }}?start=obj_{{ p.id }}">Telegramda yozish</a>
+        {% endif %}
+      </div>
+      <p class="tiny muted center">E'lon #{{ p.id }} · {{ p.views_count }} marta ko'rilgan</p>
+    </div>
+  </aside>
+</section>
+
+{% if similar %}
+<section class="wrap section">
+  <div class="section__head"><h2>O'xshash e'lonlar</h2></div>
+  <div class="grid">{% for x in similar %}{{ card(x, site) }}{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "site/base.html" %}
+{% from "site/_macros.html" import card, search_form %}
+{% block title %}{% if f.type %}{{ TYPE_LABELS[f.type] }}{% else %}Uylar{% endif %}{% if f.district %}, {{ f.district }}{% endif %} sotiladi — {{ site.site_name }}{% endblock %}
+{% block head %}{% if page > 1 or f.cache_key() != 'sort=new' %}<meta name="robots" content="noindex, follow">{% endif %}{% endblock %}
+{% block content %}
+<section class="wrap page-head">
+  <h1>{% if f.type %}{{ TYPE_LABELS[f.type] }}{% else %}Barcha uylar{% endif %}{% if f.district %} — {{ f.district }}{% endif %}</h1>
+  <p class="muted">{{ total }} ta e'lon topildi</p>
+</section>
+<section class="wrap layout-filter">
+  <aside class="filter"><details class="filter__box" open data-filter><summary>⚙️ Filtrlar va saralash</summary>{{ search_form(f, site, compact=true) }}</details></aside>
+  <div>
+    {% if items %}
+    <div class="grid grid--3">{% for p in items %}{{ card(p, site) }}{% endfor %}</div>
+    {% if pages > 1 %}
+    <nav class="pager" aria-label="Sahifalar">
+      {% if page > 1 %}<a href="?{{ qs }}&page={{ page - 1 }}" rel="prev">← Oldingi</a>{% endif %}
+      <span>{{ page }} / {{ pages }}</span>
+      {% if page < pages %}<a href="?{{ qs }}&page={{ page + 1 }}" rel="next">Keyingi →</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <div class="empty">
+      <h3>Mos e'lon topilmadi</h3>
+      <p>Filtrlarni kengaytirib ko'ring yoki botimizda qidiruvni saqlang — mos uy chiqishi bilan xabar beramiz.</p>
+      <a class="btn btn--ghost" href="/uylar">Filtrlarni tozalash</a>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

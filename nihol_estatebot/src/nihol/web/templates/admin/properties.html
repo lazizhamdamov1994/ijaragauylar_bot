@@ -1,0 +1,40 @@
+{% extends "admin/base.html" %}
+{% block title %}E'lonlar{% endblock %}
+{% block content %}
+<h1>E'lonlar</h1>
+<p class="muted">Yangi e'lonlarni agentlar Telegram bot orqali qo'shadi (➕ E'lon qo'shish).</p>
+<div class="tabs">
+  <a href="/admin/properties" {% if not status %}class="on"{% endif %}>Barchasi</a>
+  {% for k, v in STATUS_LABELS.items() %}
+  <a href="/admin/properties?status={{ k }}" {% if status == k %}class="on"{% endif %}>{{ v }} <i>{{ counts.get(k, 0) }}</i></a>
+  {% endfor %}
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th></th><th>E'lon</th><th>Narx, $</th><th>Agent</th><th>Ko'rishlar</th><th>Kanalda</th><th>Holat</th></tr></thead>
+  <tbody>
+  {% for p in items %}
+  <tr>
+    <td class="thumb">{% if p.cover %}<img src="{{ p.cover.url('sm') }}" alt="">{% endif %}</td>
+    <td><a href="/uy/{{ p.id }}" target="_blank"><b>#{{ p.id }}</b> {{ headline(p) }}</a>
+      {% if p.owner_phone %}<div class="note">Egasi: {{ p.owner_name or '' }} {{ p.owner_phone }}</div>{% endif %}</td>
+    <td>{{ money(p.price_usd) }}</td>
+    <td>{{ p.agent.full_name if p.agent else '—' }}</td>
+    <td>{{ p.views_count }}</td>
+    <td>{{ p.post_count }}×</td>
+    <td>
+      <form method="post" action="/admin/properties/{{ p.id }}/status" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
+        <select name="status" onchange="this.form.submit()">
+          {% for k, v in STATUS_LABELS.items() %}<option value="{{ k }}" {% if k == p.status %}selected{% endif %}>{{ v }}</option>{% endfor %}
+        </select>
+      </form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">E'lonlar yo'q</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

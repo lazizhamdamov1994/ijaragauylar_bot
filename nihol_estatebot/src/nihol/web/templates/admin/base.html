@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% block title %}Admin{% endblock %} · Nihol</title>
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/admin.css?v={{ version }}">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="side__logo">Nihol <span>admin</span></div>
+    {% set path = request.url.path %}
+    <nav>
+      <a href="/admin" {% if path == '/admin' %}class="on"{% endif %}>📊 Dashboard</a>
+      <a href="/admin/leads" {% if path.startswith('/admin/leads') %}class="on"{% endif %}>🔥 Lidlar (CRM)</a>
+      <a href="/admin/properties" {% if path.startswith('/admin/properties') %}class="on"{% endif %}>🏠 E'lonlar</a>
+      <a href="/admin/agents" {% if path.startswith('/admin/agents') %}class="on"{% endif %}>👔 Agentlar va KPI</a>
+      <a href="/admin/settings" {% if path.startswith('/admin/settings') %}class="on"{% endif %}>⚙️ Sozlamalar</a>
+      <a href="/" target="_blank">🌐 Saytni ochish</a>
+    </nav>
+    <form method="post" action="/admin/logout" class="side__out">
+      <span>{{ me.full_name }}</span>
+      <button>Chiqish</button>
+    </form>
+  </aside>
+  <main class="main">{% block content %}{% endblock %}</main>
+</div>
+</body>
+</html>

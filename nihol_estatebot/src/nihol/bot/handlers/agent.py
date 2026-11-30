@@ -1,0 +1,371 @@
+"""Agent uchun: e'lon qo'shish (rasm/video bilan), o'z e'lonlari, KPI, lid bosqichlari, moderatsiya."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from html import escape
+
+from aiogram import Bot, F, Router
+from aiogram.filters import BaseFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import CallbackQuery, Message, TelegramObject
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from nihol.bot.common import B_ADD, B_CANCEL, B_KPI, B_MINE, cancel_kb, ikb, main_menu
+from nihol.cache import Q_MEDIA, bump_catalog, enqueue
+from nihol.models import Agent, Lead, Property, PropertyMedia, PropertyStatus
+from nihol.services import catalog
+from nihol.services.leads import STAGE_LABELS, kpi, month_bounds, set_stage
+from nihol.services.settings import cfg
+
+router = Router(name="agent")
+
+
+class IsAgent(BaseFilter):
+    async def __call__(self, event: TelegramObject, agent: Agent | None = None) -> bool:
+        return agent is not None
+
+
+router.message.filter(IsAgent())
+router.callback_query.filter(IsAgent())
+
+
+class AddFlow(StatesGroup):
+    type = State()
+    district = State()
+    rooms = State()
+    area = State()
+    floor = State()
+    price = State()
+    landmark = State()
+    description = State()
+    owner = State()
+    media = State()
+    confirm = State()
+
+
+def _num(text: str | None) -> float | None:
+    t = (text or "").replace(" ", "").replace(",", ".").replace("$", "")
+    try:
+        return float(t)
+    except ValueError:
+        return None
+
+
+@router.message(F.text == B_ADD)
+async def add_start(msg: Message, state: FSMContext):
+    await state.clear()
+    await state.set_state(AddFlow.type)
+    await msg.answer("Yangi e'lon. Istalgan payt «✖️ Bekor qilish» bilan to'xtatish mumkin.", reply_markup=cancel_kb())
+    await msg.answer("Turi:", reply_markup=ikb([[(v, f"ad:type:{k}")] for k, v in catalog.TYPE_LABELS.items()]))
+
+
+@router.callback_query(AddFlow.type, F.data.startswith("ad:type:"))
+async def add_type(cb: CallbackQuery, state: FSMContext):
+    await state.update_data(prop_type=cb.data.split(":")[2])
+    await state.set_state(AddFlow.district)
+    d = await cfg("districts")
+    await cb.message.edit_text("Tuman:", reply_markup=ikb(
+        [[(x, f"ad:d:{x}") for x in d[i:i + 2]] for i in range(0, len(d), 2)]))
+
+
+@router.callback_query(AddFlow.district, F.data.startswith("ad:d:"))
+async def add_district(cb: CallbackQuery, state: FSMContext):
+    await state.update_data(district=cb.data.split(":", 2)[2])
+    data = await state.get_data()
+    if data["prop_type"] in ("apartment", "house"):
+        await state.set_state(AddFlow.rooms)
+        await cb.message.edit_text("Xonalar soni:", reply_markup=ikb(
+            [[(str(r), f"ad:r:{r}") for r in range(1, 5)], [(str(r), f"ad:r:{r}") for r in range(5, 9)]]))
+    else:
+        await state.set_state(AddFlow.area)
+        await cb.message.edit_text("Maydon (m²) yoki yer uchun sotix: masalan «120» yoki «6 sotix»")
+
+
+@router.callback_query(AddFlow.rooms, F.data.startswith("ad:r:"))
+async def add_rooms(cb: CallbackQuery, state: FSMContext):
+    await state.update_data(rooms=int(cb.data.split(":")[2]))
+    await state.set_state(AddFlow.area)
+    data = await state.get_data()
+    hint = "Maydon m² va yer sotixda: masalan «180 / 6»" if data["prop_type"] == "house" else "Maydon (m²): masalan «72.5»"
+    await cb.message.edit_text(hint)
+
+
+@router.message(AddFlow.area)
+async def add_area(msg: Message, state: FSMContext):
+    data = await state.get_data()
+    parts = (msg.text or "").lower().replace("sotix", "").replace("m²", "").replace("m2", "").split("/")
+    first = _num(parts[0]) if parts else None
+    if first is None or first <= 0:
+        return await msg.answer("Raqam kiriting, masalan: 72.5")
+    if data["prop_type"] == "land":
+        await state.update_data(land_sotix=first)
+    else:
+        await state.update_data(area_m2=first, land_sotix=_num(parts[1]) if len(parts) > 1 else None)
+    if data["prop_type"] == "apartment":
+        await state.set_state(AddFlow.floor)
+        return await msg.answer("Qavat / umumiy qavatlar: masalan «4/9»")
+    await state.set_state(AddFlow.price)
+    await msg.answer("Narx ($): masalan «85000»")
+
+
+@router.message(AddFlow.floor)
+async def add_floor(msg: Message, state: FSMContext):
+    try:
+        f, total = [int(x) for x in (msg.text or "").replace(" ", "").split("/")]
+        assert 0 < f <= total <= 100
+    except (ValueError, AssertionError):
+        return await msg.answer("Ko'rinishi: 4/9")
+    await state.update_data(floor=f, floors_total=total)
+    await state.set_state(AddFlow.price)
+    await msg.answer("Narx ($): masalan «85000»")
+
+
+@router.message(AddFlow.price)
+async def add_price(msg: Message, state: FSMContext):
+    price = _num(msg.text)
+    if not price or price < 1000:
+        return await msg.answer("Narxni dollarda kiriting, masalan 85000")
+    await state.update_data(price_usd=int(price))
+    await state.set_state(AddFlow.landmark)
+    await msg.answer("Mo'ljal (saytda ochiq ko'rinadi): masalan «Novza metrosi yonida»")
+
+
+@router.message(AddFlow.landmark, F.text)
+async def add_landmark(msg: Message, state: FSMContext):
+    await state.update_data(landmark=msg.text[:160])
+    await state.set_state(AddFlow.description)
+    await msg.answer("Tavsif: holati, ta'mir, hujjatlar, qulayliklar. Keyin lokatsiya ham yuborishingiz mumkin (ixtiyoriy).")
+
+
+@router.message(AddFlow.description, F.location)
+async def add_location(msg: Message, state: FSMContext):
+    await state.update_data(lat=msg.location.latitude, lng=msg.location.longitude)
+    await msg.answer("📍 Lokatsiya saqlandi. Endi tavsifni yozing.")
+
+
+@router.message(AddFlow.description, F.text)
+async def add_description(msg: Message, state: FSMContext):
+    await state.update_data(description=msg.text[:3000])
+    await state.set_state(AddFlow.owner)
+    await msg.answer("Uy egasi ismi va telefoni (faqat adminlarga ko'rinadi): masalan «Akmal +998901234567»\n"
+                     "Kerak bo'lmasa «-» yuboring.")
+
+
+@router.message(AddFlow.owner, F.text)
+async def add_owner(msg: Message, state: FSMContext):
+    if msg.text.strip() != "-":
+        parts = msg.text.rsplit(" ", 1)
+        await state.update_data(owner_name=parts[0][:120] if len(parts) > 1 else None, owner_phone=parts[-1][:32])
+    await state.set_state(AddFlow.media)
+    await state.update_data(photos=[], videos=[])
+    await msg.answer(f"Rasmlarni yuboring (albom bo'lishi mumkin, {await cfg('max_photos')} tagacha) va xohlasangiz "
+                     "bitta video. Tugatgach «✅ Tayyor» ni bosing.", reply_markup=ikb([[("✅ Tayyor", "ad:media_done")]]))
+
+
+@router.message(AddFlow.media, F.photo)
+async def add_photo(msg: Message, state: FSMContext):
+    data = await state.get_data()
+    photos = data.get("photos", [])
+    if len(photos) >= await cfg("max_photos"):
+        return
+    photos.append(msg.photo[-1].file_id)
+    await state.update_data(photos=photos)
+    if not msg.media_group_id or len(photos) % 5 == 1:
+        await msg.answer(f"🖼 {len(photos)} ta rasm qabul qilindi", reply_markup=ikb([[("✅ Tayyor", "ad:media_done")]]))
+
+
+@router.message(AddFlow.media, F.video)
+async def add_video(msg: Message, state: FSMContext):
+    max_mb, max_sec = await cfg("max_video_mb"), await cfg("max_video_sec")
+    if (msg.video.file_size or 0) > max_mb * 1024 * 1024:
+        return await msg.answer(f"Video {max_mb} MB dan katta. Qisqaroq yoki siqilgan video yuboring.")
+    if (msg.video.duration or 0) > max_sec * 2:
+        return await msg.answer(f"Video juda uzun (maksimal {max_sec} soniya).")
+    await state.update_data(videos=[msg.video.file_id])
+    await msg.answer("🎬 Video qabul qilindi", reply_markup=ikb([[("✅ Tayyor", "ad:media_done")]]))
+
+
+@router.callback_query(AddFlow.media, F.data == "ad:media_done")
+async def add_media_done(cb: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    if not data.get("photos"):
+        return await cb.answer("Kamida bitta rasm kerak", show_alert=True)
+    await state.set_state(AddFlow.confirm)
+    p = Property(**{k: data.get(k) for k in (
+        "prop_type", "district", "rooms", "area_m2", "land_sotix", "floor", "floors_total", "price_usd", "landmark",
+        "description")}, status="draft", mortgage=False, price_negotiable=True)
+    p.media = []
+    text = catalog.caption(p, "", with_link=False).replace("🆔 #None", "")
+    await cb.message.answer(f"{text}\n\n🖼 {len(data['photos'])} rasm, 🎬 {len(data.get('videos', []))} video",
+                            reply_markup=ikb([[("✅ Saqlash", "ad:save"), ("✖️ Bekor", "ad:cancel")],
+                                              [("🏦 Ipoteka mumkin", "ad:mortgage")]]))
+    await cb.answer()
+
+
+@router.callback_query(AddFlow.confirm, F.data == "ad:mortgage")
+async def add_mortgage(cb: CallbackQuery, state: FSMContext):
+    m = not (await state.get_data()).get("mortgage", False)
+    await state.update_data(mortgage=m)
+    await cb.answer("Ipoteka: " + ("ha ✅" if m else "yo'q"))
+
+
+@router.callback_query(AddFlow.confirm, F.data == "ad:cancel")
+async def add_cancel(cb: CallbackQuery, state: FSMContext, agent: Agent):
+    await state.clear()
+    await cb.message.answer("E'lon bekor qilindi.", reply_markup=main_menu(True))
+    await cb.answer()
+
+
+@router.callback_query(AddFlow.confirm, F.data == "ad:save")
+async def add_save(cb: CallbackQuery, state: FSMContext, session: AsyncSession, agent: Agent, bot: Bot):
+    data = await state.get_data()
+    await state.clear()
+    moderate = await cfg("require_moderation") and not agent.is_admin
+    p = Property(
+        **{k: data.get(k) for k in ("prop_type", "district", "rooms", "area_m2", "land_sotix", "floor", "floors_total",
+                                    "price_usd", "landmark", "description", "lat", "lng", "owner_name", "owner_phone")},
+        mortgage=bool(data.get("mortgage")), agent_id=agent.id,
+        status=PropertyStatus.moderation.value if moderate else PropertyStatus.published.value,
+        published_at=None if moderate else datetime.now(timezone.utc),
+    )
+    p.title = catalog.headline(p)
+    for i, fid in enumerate(data["photos"]):
+        p.media.append(PropertyMedia(kind="photo", position=i, src_file_id=fid))
+    for fid in data.get("videos", []):
+        p.media.append(PropertyMedia(kind="video", position=100, src_file_id=fid))
+    session.add(p)
+    await session.commit()
+    for m in p.media:
+        await enqueue(Q_MEDIA, {"media_id": m.id})
+    await bump_catalog()
+    await cb.message.answer(
+        f"✅ E'lon #{p.id} saqlandi. Rasmlar qayta ishlanmoqda (watermark, siqish)."
+        + ("\n⏳ Admin tasdiqlagach saytda va kanalda chiqadi." if moderate else "\n🌐 Saytda chiqdi, kanalga navbat bo'yicha joylanadi."),
+        reply_markup=main_menu(True))
+    if moderate:
+        from nihol.cache import notify
+        await notify(f"🆕 Moderatsiya: <b>#{p.id}</b> {escape(p.title)}, {catalog.money(p.price_usd)} $\n"
+                     f"Agent: {escape(agent.full_name)}", chat_id=None, buttons=f"mod:{p.id}")
+    await cb.answer()
+
+
+# ---------- Mening e'lonlarim ----------
+
+@router.message(F.text == B_MINE)
+async def my_props(msg: Message, session: AsyncSession, agent: Agent):
+    rows = (await session.execute(
+        select(Property).where(Property.agent_id == agent.id, Property.status != "archived")
+        .order_by(Property.updated_at.desc()).limit(30))).unique().scalars().all()
+    if not rows:
+        return await msg.answer("Sizda e'lonlar yo'q. «➕ E'lon qo'shish» ni bosing.")
+    await msg.answer("Sizning e'lonlaringiz (holatini o'zgartirish uchun bosing):", reply_markup=ikb(
+        [[(f"{catalog.STATUS_LABELS[p.status]} · #{p.id} {catalog.money(p.price_usd)}$ · {p.district}"[:60],
+           f"my:{p.id}")] for p in rows]))
+
+
+@router.callback_query(F.data.startswith("my:"))
+async def my_prop(cb: CallbackQuery, session: AsyncSession, agent: Agent):
+    p = await session.get(Property, int(cb.data.split(":")[1]))
+    if not p or (p.agent_id != agent.id and not agent.is_admin):
+        return await cb.answer("Ruxsat yo'q", show_alert=True)
+    await cb.message.answer(
+        f"#{p.id} {escape(catalog.headline(p))}\nHolati: <b>{catalog.STATUS_LABELS[p.status]}</b>\n"
+        f"👁 {p.views_count} ko'rish · 📣 kanalda {p.post_count} marta",
+        reply_markup=ikb([[("🟢 Sotuvda", f"ps:{p.id}:published"), ("⏳ Bron", f"ps:{p.id}:reserved")],
+                          [("✅ Sotildi", f"ps:{p.id}:sold"), ("🗄 Arxiv", f"ps:{p.id}:archived")]]))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("ps:"))
+async def prop_status(cb: CallbackQuery, session: AsyncSession, agent: Agent):
+    _, pid, status = cb.data.split(":")
+    p = await session.get(Property, int(pid))
+    if not p or (p.agent_id != agent.id and not agent.is_admin):
+        return await cb.answer("Ruxsat yo'q", show_alert=True)
+    if p.status == "moderation" and not agent.is_admin:
+        return await cb.answer("E'lon hali tasdiqlanmagan", show_alert=True)
+    now = datetime.now(timezone.utc)
+    p.status = status
+    if status == "published" and not p.published_at:
+        p.published_at = now
+    if status == "sold":
+        p.sold_at = now
+    await session.commit()
+    await bump_catalog()
+    await cb.answer(f"Holat: {catalog.STATUS_LABELS[status]}", show_alert=True)
+
+
+# ---------- Moderatsiya (faqat adminlar) ----------
+
+@router.callback_query(F.data.startswith("mod:"))
+async def moderate(cb: CallbackQuery, session: AsyncSession, agent: Agent):
+    if not agent.is_admin:
+        return await cb.answer("Faqat admin", show_alert=True)
+    _, pid, action = cb.data.split(":")
+    p = await session.get(Property, int(pid))
+    if not p or p.status != "moderation":
+        return await cb.answer("Allaqachon ko'rib chiqilgan")
+    if action == "ok":
+        p.status, p.published_at = "published", datetime.now(timezone.utc)
+    else:
+        p.status = "draft"
+    await session.commit()
+    await bump_catalog()
+    verdict = "✅ Tasdiqlandi" if action == "ok" else "↩️ Qaytarildi"
+    await cb.message.edit_text(f"{cb.message.html_text}\n\n<b>{verdict}</b> — {escape(agent.full_name)}")
+    if p.agent and p.agent.tg_id and p.agent_id != agent.id:
+        from nihol.cache import notify
+        await notify(f"E'lon #{p.id}: {verdict}", chat_id=p.agent.tg_id)
+    await cb.answer(verdict)
+
+
+# ---------- Lid bosqichlari (bildirishnomadagi tugmalar) ----------
+
+@router.callback_query(F.data.startswith("lead:"))
+async def lead_stage(cb: CallbackQuery, session: AsyncSession, agent: Agent):
+    _, lid, stage = cb.data.split(":")
+    lead = await session.get(Lead, int(lid))
+    if not lead:
+        return await cb.answer("Lid topilmadi")
+    if lead.agent_id not in (None, agent.id) and not agent.is_admin:
+        return await cb.answer("Bu lid boshqa agentga biriktirilgan", show_alert=True)
+    if lead.agent_id is None:
+        lead.agent_id = agent.id
+    await set_stage(session, lead, stage, agent.id)
+    await cb.answer(f"Bosqich: {STAGE_LABELS[stage]}", show_alert=stage in ("won", "lost"))
+
+
+# ---------- KPI ----------
+
+@router.message(F.text == B_KPI)
+async def my_kpi(msg: Message, session: AsyncSession, agent: Agent):
+    start, end = month_bounds()
+    rows = [r for r in await kpi(session, start, end) if r["agent"].id == agent.id]
+    if not rows:
+        return await msg.answer("Ma'lumot yo'q")
+    r = rows[0]
+
+    def line(label: str, value, plan, target) -> str:
+        bar = ""
+        if plan is not None:
+            filled = min(10, plan // 10)
+            bar = f"\n   {'▰' * filled}{'▱' * (10 - filled)} {plan}% (reja {target})"
+        return f"{label}: <b>{value}</b>{bar}"
+
+    await msg.answer("\n".join([
+        f"📊 <b>{start:%B %Y}</b> — {escape(agent.full_name)}", "",
+        line("🔥 Lidlar", r["leads"], r["plan_leads"], agent.target_leads),
+        line("🏠 Ko'rsatuvlar", r["viewings"], r["plan_viewings"], agent.target_viewings),
+        line("✅ Bitimlar", r["deals"], r["plan_deals"], agent.target_deals), "",
+        f"⚡ O'rtacha javob: <b>{r['avg_response_min'] if r['avg_response_min'] is not None else '—'}</b> daq",
+        f"🎯 Konversiya: <b>{r['conversion'] if r['conversion'] is not None else '—'}%</b>",
+        f"💵 Savdo: <b>{catalog.money(r['revenue'])} $</b> · komissiya: <b>{catalog.money(r['commission'])} $</b>",
+    ]))
+
+
+@router.message(F.text == B_CANCEL)
+async def agent_cancel(msg: Message, state: FSMContext):
+    await state.clear()
+    await msg.answer("Bekor qilindi.", reply_markup=main_menu(True))

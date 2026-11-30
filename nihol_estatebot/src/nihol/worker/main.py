@@ -1,0 +1,320 @@
+"""Fon jarayoni (worker). Ishga tushirish: python -m nihol.worker.main
+
+Bir vaqtda parallel ishlaydigan vazifalar:
+  media_loop     — agent yuklagan rasm/videoni yuklab olib siqadi, watermark qo'yadi
+  notify_loop    — Telegram bildirishnomalari (lid, moderatsiya, ogohlantirish)
+  channel_loop   — kanalga jadval bo'yicha post: yangi e'lonlar, keyin sotilmaganlarni qayta chiqarish
+  views_loop     — saytdagi ko'rishlar sonini Redis'dan bazaga ko'chiradi (har daqiqada bitta so'rov)
+  house_loop     — eslatmalar, lid javob muddati (SLA), obunalar, media lifecycle, disk nazorati
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import tempfile
+from datetime import datetime, timedelta, timezone
+from html import escape
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import orjson
+from aiogram import Bot
+from aiogram.client.default import DefaultBotProperties
+from aiogram.enums import ParseMode
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
+from sqlalchemy import and_, select, update
+
+from nihol.bot.common import ikb, photo_input, remember_ids
+from nihol.cache import Q_MEDIA, Q_NOTIFY, bump_catalog, notify, redis
+from nihol.config import get_env
+from nihol.db import session_scope
+from nihol.models import (
+    ChannelPost, Lead, Property, PropertyMedia, SavedSearch, User, Viewing,
+)
+from nihol.services import catalog
+from nihol.services.media import delete_files, disk_usage_percent, process_image, process_video, sha256
+from nihol.services.settings import cfg, load_all
+
+log = logging.getLogger("nihol.worker")
+TZ = ZoneInfo(get_env().timezone)
+WEEKDAYS = ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"]
+
+_bot: Bot | None = None
+_bot_token: str | None = None
+
+
+async def get_bot() -> Bot | None:
+    """Token admin paneldan o'zgarsa yangi Bot obyekti yaratiladi."""
+    global _bot, _bot_token
+    token = await cfg("bot_token")
+    if not token:
+        return None
+    if token != _bot_token:
+        if _bot:
+            await _bot.session.close()
+        _bot = Bot(token, default=DefaultBotProperties(parse_mode=ParseMode.HTML, link_preview_is_disabled=True))
+        _bot_token = token
+    return _bot
+
+
+async def forever(name: str, fn, pause: float) -> None:
+    """Vazifani cheksiz takrorlaydi; xato bo'lsa logga yozib davom etadi (worker yiqilmaydi)."""
+    while True:
+        try:
+            await fn()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("%s xato", name)
+            await asyncio.sleep(5)
+        await asyncio.sleep(pause)
+
+
+# ---------- Media ----------
+
+async def media_once() -> None:
+    item = await redis.blpop([Q_MEDIA], timeout=10)
+    if not item:
+        return
+    media_id = orjson.loads(item[1])["media_id"]
+    bot = await get_bot()
+    async with session_scope() as s:
+        m = await s.get(PropertyMedia, media_id)
+        if not m or m.status != "pending" or not bot:
+            return
+        rel = f"p/{m.property_id}/{m.id}"
+        try:
+            file = await bot.get_file(m.src_file_id)
+            with tempfile.TemporaryDirectory() as tmp:
+                src = Path(tmp) / "src"
+                await bot.download_file(file.file_path, destination=src)
+                data = src.read_bytes()
+                digest = sha256(data)
+                if m.kind == "photo":
+                    info = await asyncio.to_thread(process_image, data, rel, await cfg("watermark_text"))
+                    m.width, m.height = info["width"], info["height"]
+                else:
+                    info = await process_video(src, rel, await cfg("max_video_sec"))
+            m.path, m.sha256, m.size_bytes, m.status = rel, digest, info["size_bytes"], "ready"
+            log.info("media %s tayyor: %.0f KB", m.id, m.size_bytes / 1024)
+        except TelegramBadRequest as e:  # masalan: "file is too big" (>20 MB)
+            m.status, m.error = "failed", str(e)[:250]
+        except Exception as e:
+            m.status, m.error = "failed", str(e)[:250]
+            log.exception("media %s xato", m.id)
+    await bump_catalog()
+
+
+# ---------- Bildirishnomalar ----------
+
+def _buttons(kind: str | None, lead_id: int | None):
+    if kind == "lead" and lead_id:
+        return ikb([[("📞 Bog'landim", f"lead:{lead_id}:contacted"), ("📅 Ko'rsatuv", f"lead:{lead_id}:viewing")],
+                    [("✅ Bitim", f"lead:{lead_id}:won"), ("❌ Rad", f"lead:{lead_id}:lost")]])
+    if kind and kind.startswith("mod:"):
+        pid = kind.split(":")[1]
+        return ikb([[("✅ Tasdiqlash", f"mod:{pid}:ok"), ("↩️ Qaytarish", f"mod:{pid}:no")],
+                    [("👁 Saytda ko'rish", f"{get_env().base_url}/uy/{pid}")]])
+    return None
+
+
+async def notify_once() -> None:
+    item = await redis.blpop([Q_NOTIFY], timeout=10)
+    if not item:
+        return
+    msg = orjson.loads(item[1])
+    bot = await get_bot()
+    chat_id = msg.get("chat_id") or await cfg("admin_chat_id")
+    if not bot or not chat_id:
+        return
+    try:
+        await bot.send_message(chat_id, msg["text"], reply_markup=_buttons(msg.get("buttons"), msg.get("lead_id")))
+    except TelegramRetryAfter as e:  # Telegram limiti: kutib, navbatga qaytaramiz
+        await asyncio.sleep(e.retry_after)
+        await redis.lpush(Q_NOTIFY, item[1])
+    except TelegramForbiddenError:
+        async with session_scope() as s:
+            await s.execute(update(User).where(User.tg_id == int(chat_id)).values(is_blocked=True))
+    except TelegramBadRequest as e:
+        log.warning("notify %s: %s", chat_id, e)
+    await asyncio.sleep(0.05)  # ~20 xabar/soniya — Telegram limitidan past
+
+
+# ---------- Kanal jadvali ----------
+
+async def channel_once() -> None:
+    st = await load_all()
+    if not st["channel_autopost"] or not st["channel_id"]:
+        return
+    now = datetime.now(TZ)
+    if WEEKDAYS[now.weekday()] in st["quiet_days"]:
+        return
+    for t in st["post_times"]:
+        slot_at = datetime.combine(now.date(), datetime.strptime(t, "%H:%M").time(), TZ)
+        # slot vaqti keldi va 20 daqiqadan oshmagan (worker o'chib-yonsa ham o'tkazib yubormaydi)
+        if not (slot_at <= now < slot_at + timedelta(minutes=20)):
+            continue
+        slot = f"{now:%Y-%m-%d} {t}"
+        if not await redis.set(f"nihol:slot:{slot}", 1, nx=True, ex=86400 * 2):
+            continue  # bu slot allaqachon bajarilgan
+        await post_slot(slot, st)
+
+
+async def post_slot(slot: str, st: dict) -> None:
+    bot = await get_bot()
+    if not bot:
+        return
+    limit = st["posts_per_slot"]
+    repost_before = datetime.now(timezone.utc) - timedelta(days=st["repost_after_days"])
+    has_photo = Property.media.any(and_(PropertyMedia.kind == "photo", PropertyMedia.status == "ready"))
+    async with session_scope() as s:
+        fresh = (await s.execute(
+            select(Property).where(Property.status == "published", Property.post_count == 0, has_photo)
+            .order_by(Property.published_at.asc()).limit(limit))).unique().scalars().all()
+        reposts = []
+        if len(fresh) < limit:  # bo'sh joy qolsa — eng uzoq vaqt chiqmagan sotilmagan e'lonlar
+            reposts = (await s.execute(
+                select(Property).where(
+                    Property.status == "published", Property.post_count > 0,
+                    Property.post_count <= st["repost_max_times"], Property.last_posted_at < repost_before, has_photo)
+                .order_by(Property.last_posted_at.asc()).limit(limit - len(fresh)))).unique().scalars().all()
+        for p, kind in [(p, "new") for p in fresh] + [(p, "repost") for p in reposts]:
+            try:
+                msg = await send_to_channel(bot, st, p, kind)
+            except TelegramRetryAfter as e:
+                await asyncio.sleep(e.retry_after)
+                msg = await send_to_channel(bot, st, p, kind)
+            except TelegramBadRequest as e:
+                log.error("kanalga post #%s: %s", p.id, e)
+                await notify(f"⚠️ Kanalga post chiqmadi (#{p.id}): {escape(str(e))[:200]}\n"
+                             "Bot kanalda admin ekanini tekshiring.")
+                return
+            s.add(ChannelPost(property_id=p.id, chat_id=str(st["channel_id"]), message_id=msg.message_id,
+                              kind=kind, slot=slot))
+            p.post_count += 1
+            p.last_posted_at = datetime.now(timezone.utc)
+            await s.commit()
+            await asyncio.sleep(3)
+    log.info("slot %s: %d yangi, %d qayta", slot, len(fresh), len(reposts))
+
+
+async def send_to_channel(bot: Bot, st: dict, p: Property, kind: str):
+    base = get_env().base_url
+    text = catalog.caption(p, base)
+    if kind == "repost":
+        text = "🔁 <b>Hali sotuvda</b>\n" + text
+    rows = []
+    if st["bot_username"]:
+        rows.append([("📅 Ko'rishga yozilish", f"https://t.me/{st['bot_username']}?start=obj_{p.id}")])
+    rows.append([("🌐 Batafsil va barcha rasmlar", f"{base}/uy/{p.id}")])
+    cover = p.cover
+    msg = await bot.send_photo(st["channel_id"], photo_input(cover), caption=text, reply_markup=ikb(rows))
+    await remember_ids([cover], [msg])
+    return msg
+
+
+# ---------- Ko'rishlar soni ----------
+
+async def views_once() -> None:
+    if not await redis.exists("nihol:views"):
+        return
+    await redis.rename("nihol:views", "nihol:views:flush")  # atomik: yangi ko'rishlar yo'qolmaydi
+    data = await redis.hgetall("nihol:views:flush")
+    await redis.delete("nihol:views:flush")
+    async with session_scope() as s:
+        for pid, n in data.items():
+            await s.execute(update(Property).where(Property.id == int(pid))
+                            .values(views_count=Property.views_count + int(n)))
+
+
+# ---------- Uy ishlari ----------
+
+async def house_once() -> None:
+    now = datetime.now(timezone.utc)
+    st = await load_all()
+    async with session_scope() as s:
+        # 1) Lidga javob berilmagan (SLA) — adminga bir marta ogohlantirish
+        late = (await s.execute(select(Lead).where(
+            Lead.stage == "new", Lead.created_at < now - timedelta(minutes=st["lead_sla_minutes"]),
+            Lead.created_at > now - timedelta(days=2)))).unique().scalars().all()
+        for lead in late:
+            if await redis.set(f"nihol:sla:{lead.id}", 1, nx=True, ex=86400 * 3):
+                who = escape(lead.agent.full_name) if lead.agent else "biriktirilmagan"
+                await notify(f"⏰ Lid #{lead.id} ga {st['lead_sla_minutes']} daqiqadan beri javob berilmadi.\n"
+                             f"📞 {lead.phone} · Agent: {who}", lead_id=lead.id)
+
+        # 2) Ko'rsatuv eslatmalari (agent va mijozga)
+        soon = (await s.execute(select(Viewing).where(
+            Viewing.status == "planned", Viewing.reminded.is_(False),
+            Viewing.scheduled_at <= now + timedelta(hours=st["viewing_reminder_hours"]),
+            Viewing.scheduled_at > now))).scalars().all()
+        for v in soon:
+            lead = await s.get(Lead, v.lead_id)
+            at = v.scheduled_at.astimezone(TZ)
+            if lead and lead.agent and lead.agent.tg_id:
+                await notify(f"🔔 Ko'rsatuv {at:%H:%M} da: e'lon #{v.property_id}, mijoz {lead.phone}",
+                             chat_id=lead.agent.tg_id)
+            if lead and lead.user_id:
+                user = await s.get(User, lead.user_id)
+                if user and not user.is_blocked:
+                    await notify(f"🔔 Eslatma: bugun {at:%H:%M} da uy ko'rsatuvi (e'lon #{v.property_id}).",
+                                 chat_id=user.tg_id)
+            v.reminded = True
+
+        # 3) Obunalar: yangi chiqqan e'lonlarni saqlangan qidiruvlarga moslash
+        since_raw = await redis.get("nihol:match:since")
+        since = datetime.fromisoformat(since_raw.decode()) if since_raw else now - timedelta(minutes=10)
+        new_props = (await s.execute(select(Property).where(
+            Property.status == "published", Property.published_at > since))).unique().scalars().all()
+        await redis.set("nihol:match:since", now.isoformat())
+        if new_props:
+            subs = (await s.execute(select(SavedSearch, User).join(User, User.id == SavedSearch.user_id)
+                                    .where(SavedSearch.is_active.is_(True), User.is_blocked.is_(False)))).all()
+            for ss, user in subs:
+                f = catalog.Filters.from_query(ss.params)
+                for p in new_props:
+                    if _matches(f, p) and await redis.set(f"nihol:matched:{user.id}:{p.id}", 1, nx=True, ex=86400 * 30):
+                        await notify(f"🔔 Siz qidirgan uy chiqdi!\n\n{catalog.caption(p, get_env().base_url)}",
+                                     chat_id=user.tg_id)
+
+        # 4) Media lifecycle: sotilgan e'lonlarda muqovadan boshqa medialarni o'chirish
+        keep_before = now - timedelta(days=st["sold_media_keep_days"])
+        old = (await s.execute(select(PropertyMedia).join(Property).where(
+            Property.status.in_(("sold", "archived")), Property.sold_at < keep_before,
+            PropertyMedia.status == "ready", PropertyMedia.position > 0))).scalars().all()
+        freed = 0
+        for m in old:
+            freed += delete_files(m.path)
+            m.status = "purged"
+        if freed:
+            log.info("lifecycle: %.1f MB bo'shatildi", freed / 1e6)
+            await bump_catalog()
+
+    # 5) Disk
+    usage = disk_usage_percent()
+    if usage >= st["disk_alert_percent"] and await redis.set("nihol:diskalert", 1, nx=True, ex=6 * 3600):
+        await notify(f"💾 Disk {usage}% to'ldi! Sotilgan e'lonlar medialarini saqlash muddatini qisqartiring "
+                     "yoki diskni kengaytiring.")
+
+
+def _matches(f: catalog.Filters, p: Property) -> bool:
+    return ((not f.type or p.prop_type == f.type) and (not f.district or p.district == f.district)
+            and (not f.rooms or (p.rooms or 0) == f.rooms or (f.rooms >= 4 and (p.rooms or 0) >= 4))
+            and (not f.price_max or p.price_usd <= f.price_max) and (not f.price_min or p.price_usd >= f.price_min))
+
+
+async def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.getLogger("aiogram").setLevel(logging.WARNING)
+    log.info("Worker ishga tushdi")
+    await asyncio.gather(
+        forever("media", media_once, 0),
+        forever("notify", notify_once, 0),
+        forever("channel", channel_once, 30),
+        forever("views", views_once, 60),
+        forever("house", house_once, 60),
+    )
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

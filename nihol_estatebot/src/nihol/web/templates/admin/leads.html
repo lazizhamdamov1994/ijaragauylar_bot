@@ -1,0 +1,43 @@
+{% extends "admin/base.html" %}
+{% block title %}Lidlar{% endblock %}
+{% block content %}
+<h1>Lidlar (CRM)</h1>
+<div class="tabs">
+  <a href="/admin/leads" {% if not stage %}class="on"{% endif %}>Barchasi</a>
+  {% for k, v in STAGE_LABELS.items() %}
+  <a href="/admin/leads?stage={{ k }}" {% if stage == k %}class="on"{% endif %}>{{ v }} <i>{{ counts.get(k, 0) }}</i></a>
+  {% endfor %}
+</div>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>#</th><th>Mijoz</th><th>E'lon</th><th>Manba</th><th>Vaqt</th><th>Agent / bosqich</th></tr></thead>
+  <tbody>
+  {% for l in items %}
+  <tr class="{% if l.stage == 'new' %}row-hot{% endif %}">
+    <td>{{ l.id }}{% if l.kind == 'sell' %}<br><span class="tag tag--gold">Sotish</span>{% endif %}</td>
+    <td><b>{{ l.name or '—' }}</b><br><a href="tel:{{ l.phone }}">{{ l.phone }}</a>{% if l.note %}<div class="note">{{ l.note }}</div>{% endif %}</td>
+    <td>{% if l.property %}<a href="/uy/{{ l.property.id }}" target="_blank">#{{ l.property.id }} {{ l.property.title|truncate(40) }}</a>{% else %}—{% endif %}</td>
+    <td>{{ SOURCE_LABELS.get(l.source, l.source) }}</td>
+    <td class="nowrap">{{ l.created_at|local }}</td>
+    <td>
+      <form method="post" action="/admin/leads/{{ l.id }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
+        <select name="agent_id">
+          <option value="">— agent —</option>
+          {% for a in agents %}<option value="{{ a.id }}" {% if a.id == l.agent_id %}selected{% endif %}>{{ a.full_name }}</option>{% endfor %}
+        </select>
+        <select name="stage">
+          {% for k, v in STAGE_LABELS.items() %}<option value="{{ k }}" {% if k == l.stage %}selected{% endif %}>{{ v }}</option>{% endfor %}
+        </select>
+        <input name="deal_amount" placeholder="Bitim $" size="8" value="{{ l.deal_amount_usd or '' }}">
+        <button>Saqlash</button>
+      </form>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">Lidlar yo'q</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

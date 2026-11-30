@@ -1,0 +1,36 @@
+{% extends "admin/base.html" %}
+{% block title %}Sozlamalar{% endblock %}
+{% block content %}
+<h1>Sozlamalar</h1>
+{% if saved %}<p class="alert alert--ok">Saqlandi ✅{% if saved not in ('1', '') %} — <b>{{ saved }}</b> qayta ishga tushirilmoqda.{% endif %}</p>{% endif %}
+{% if error %}<p class="alert alert--err">{{ error }}</p>{% endif %}
+<form method="post" action="/admin/settings" class="settings">
+  <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
+  {% for g in groups %}
+  <fieldset class="card">
+    <legend>{{ g }}</legend>
+    {% for d in defs if d.group == g %}
+    {% set v = values[d.key] %}
+    <div class="set">
+      <label for="s_{{ d.key }}">{{ d.label }}</label>
+      <div>
+        {% if d.type == 'bool' %}
+          <label class="switch"><input id="s_{{ d.key }}" type="checkbox" name="{{ d.key }}" {% if v %}checked{% endif %}><span></span></label>
+        {% elif d.secret %}
+          <input id="s_{{ d.key }}" name="{{ d.key }}" type="password" autocomplete="off" placeholder="{{ mask(v) or 'kiritilmagan' }}">
+        {% elif d.type == 'text' %}
+          <textarea id="s_{{ d.key }}" name="{{ d.key }}" rows="3">{{ v }}</textarea>
+        {% elif d.type in ('list', 'times') %}
+          <input id="s_{{ d.key }}" name="{{ d.key }}" value="{{ v|join(', ') }}">
+        {% else %}
+          <input id="s_{{ d.key }}" name="{{ d.key }}" value="{{ v }}" {% if d.type == 'int' %}inputmode="numeric"{% endif %}>
+        {% endif %}
+        {% if d.help %}<small>{{ d.help }}</small>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </fieldset>
+  {% endfor %}
+  <div class="sticky-save"><button class="btn">Saqlash</button></div>
+</form>
+{% endblock %}
