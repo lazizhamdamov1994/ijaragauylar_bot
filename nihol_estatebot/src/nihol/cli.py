@@ -29,10 +29,10 @@ async def create_admin(login: str, name: str) -> None:
     if len(pw) < 8:
         sys.exit("Parol kamida 8 belgi bo'lsin")
     async with session_scope() as s:
-        a = Agent(full_name=name, login=login, password_hash=hash_password(pw))
+        a = Agent(full_name=name, login=login, password_hash=hash_password(pw), invite_code=secrets.token_urlsafe(9))
         a.set_role("director")
         s.add(a)
-    print(f"Admin (rahbar) yaratildi: {login}")
+    print(f"Admin (rahbar) yaratildi: {login}. Telegram'ni ulash: admin panel -> Xodimlar -> taklif havolasi")
 
 
 async def ensure_admin() -> None:
@@ -52,10 +52,11 @@ async def ensure_admin() -> None:
             break
         print("Parollar mos emas yoki juda qisqa, qayta kiriting.")
     async with session_scope() as s:
-        a = Agent(full_name=name, login=login, password_hash=hash_password(pw))
+        a = Agent(full_name=name, login=login, password_hash=hash_password(pw), invite_code=secrets.token_urlsafe(9))
         a.set_role("director")
         s.add(a)
     print(f"✓ Admin (rahbar) yaratildi: {login}")
+    print("  Keyin: admin panel -> Sozlamalar (bot token, «Ulanishlarni tekshirish») -> Xodimlar -> o'z taklif havolangizni bosing")
 
 
 def backup() -> None:

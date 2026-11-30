@@ -56,11 +56,11 @@
       <span class="muted">Avval Sozlamalarda bot tokenini kiriting va «Ulanishlarni tekshirish» ni bosing.</span>
     {% endif %}
   </div>
-  {% elif a.tg_id %}
+  {% else %}
   <form method="post" action="/admin/agents/{{ a.id }}/invite" class="invite">
     <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
-    <span class="muted">Telegram akkauntini almashtirish kerakmi?</span>
-    <button class="btn btn--sm btn--ghost">Yangi taklif havolasi</button>
+    <span class="muted">{{ 'Telegram akkauntini almashtirish kerakmi?' if a.tg_id else 'Xodim botga hali ulanmagan.' }}</span>
+    <button class="btn btn--sm {{ 'btn--ghost' if a.tg_id else '' }}">{{ 'Yangi taklif havolasi' if a.tg_id else '🔗 Taklif havolasi yaratish' }}</button>
   </form>
   {% endif %}
   {{ agent_form(a) }}
