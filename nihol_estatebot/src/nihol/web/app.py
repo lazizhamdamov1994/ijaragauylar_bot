@@ -89,8 +89,9 @@ def create_app() -> FastAPI:
     env.media_root.mkdir(parents=True, exist_ok=True)
     app.mount("/media", StaticFiles(directory=env.media_root), name="media")
 
-    from nihol.web import admin, site
+    from nihol.web import admin, admin_crm, site
     app.include_router(site.router)
+    app.include_router(admin_crm.router)
     app.include_router(admin.router)
 
     @app.get("/health")

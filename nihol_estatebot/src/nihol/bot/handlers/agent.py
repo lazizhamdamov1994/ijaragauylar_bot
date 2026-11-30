@@ -1,8 +1,9 @@
 """Agent uchun: e'lon qo'shish (rasm/video bilan), o'z e'lonlari, KPI, lid bosqichlari, moderatsiya."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import escape
+from zoneinfo import ZoneInfo
 
 from aiogram import Bot, F, Router
 from aiogram.filters import BaseFilter
@@ -12,12 +13,16 @@ from aiogram.types import CallbackQuery, Message, TelegramObject
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nihol.bot.common import B_ADD, B_CANCEL, B_KPI, B_MINE, cancel_kb, ikb, main_menu
+from nihol.bot.common import B_ADD, B_CANCEL, B_KPI, B_LEADS, B_MINE, B_TASKS, cancel_kb, ikb, lead_rows, main_menu
 from nihol.cache import Q_MEDIA, bump_catalog, enqueue
-from nihol.models import Agent, Lead, Property, PropertyMedia, PropertyStatus
-from nihol.services import catalog
-from nihol.services.leads import STAGE_LABELS, kpi, month_bounds, set_stage
+from nihol.config import get_env
+from nihol.models import Agent, Lead, Property, PropertyMedia, PropertyStatus, Task
+from nihol.services import catalog, kpi
+from nihol.services.leads import STAGE_LABELS, lead_score, month_bounds, set_next_action, set_stage
 from nihol.services.settings import cfg
+from nihol.services.tasks import STATUS_LABELS as TASK_STATUS
+from nihol.services.tasks import local as task_local
+from nihol.services.tasks import set_task_status, task_kb, task_text
 
 router = Router(name="agent")
 
@@ -381,20 +386,159 @@ async def moderate(cb: CallbackQuery, session: AsyncSession, agent: Agent):
     await cb.answer(verdict)
 
 
-# ---------- Lid bosqichlari (bildirishnomadagi tugmalar) ----------
+# ---------- Lidlar: bosqich, rad sababi, keyingi qadam ----------
+
+NEXT_PRESETS = {  # tugma kodi: (matn, (kun qo'shish, soat))
+    "eve": ("Bugun kechqurun qayta qo'ng'iroq", (0, 18)),
+    "tom": ("Ertaga qo'ng'iroq", (1, 10)),
+    "d3": ("3 kundan keyin qayta aloqa", (3, 10)),
+    "w1": ("1 haftadan keyin qayta aloqa", (7, 10)),
+}
+
+
+def next_kb(lead_id: int):
+    items = [(text, f"nx:{lead_id}:{code}") for code, (text, _) in NEXT_PRESETS.items()]
+    return ikb([items[0:2], items[2:4]])
+
+
+def lead_card_text(lead: Lead) -> str:
+    score, label = lead_score(lead)
+    lines = [f"<b>Lid #{lead.id}</b> · {label} ({score})", f"👤 {escape(lead.name or '—')} · 📞 {lead.phone}",
+             f"Bosqich: <b>{STAGE_LABELS[lead.stage]}</b>"]
+    if lead.property:
+        lines.append(f"🏠 #{lead.property.id} {escape(catalog.headline(lead.property))} — {catalog.price_text(lead.property)}")
+    if lead.note:
+        lines.append(f"💬 {escape(lead.note[:300])}")
+    if lead.next_action_at:
+        lines.append(f"⏭ {escape(lead.next_action or '')} — {task_local(lead.next_action_at)}")
+    return "\n".join(lines)
+
+
+def lead_kb(lead: Lead):
+    return ikb(lead_rows(lead.id))
+
+
+async def _own_lead(cb: CallbackQuery, session: AsyncSession, agent: Agent, lead_id: int) -> Lead | None:
+    lead = await session.get(Lead, lead_id)
+    if not lead:
+        await cb.answer("Lid topilmadi")
+        return None
+    if lead.agent_id not in (None, agent.id) and not agent.is_admin:
+        await cb.answer("Bu lid boshqa agentga biriktirilgan", show_alert=True)
+        return None
+    if lead.agent_id is None:
+        lead.agent_id = agent.id
+    return lead
+
 
 @router.callback_query(F.data.startswith("lead:"))
 async def lead_stage(cb: CallbackQuery, session: AsyncSession, agent: Agent):
     _, lid, stage = cb.data.split(":")
-    lead = await session.get(Lead, int(lid))
-    if not lead:
-        return await cb.answer("Lid topilmadi")
-    if lead.agent_id not in (None, agent.id) and not agent.is_admin:
-        return await cb.answer("Bu lid boshqa agentga biriktirilgan", show_alert=True)
-    if lead.agent_id is None:
-        lead.agent_id = agent.id
+    lead = await _own_lead(cb, session, agent, int(lid))
+    if not lead or stage not in STAGE_LABELS:
+        return
+    if stage == "lost":  # rad etishdan oldin sababini so'raymiz (tahlil uchun)
+        reasons = await cfg("lost_reasons")
+        await session.commit()
+        await cb.message.answer(f"Lid #{lead.id} nima sababdan rad etildi?", reply_markup=ikb(
+            [[(r, f"lr:{lead.id}:{i}")] for i, r in enumerate(reasons)]))
+        return await cb.answer()
     await set_stage(session, lead, stage, agent.id)
-    await cb.answer(f"Bosqich: {STAGE_LABELS[stage]}", show_alert=stage in ("won", "lost"))
+    if stage in ("contacted", "viewing", "negotiation") and await cfg("next_action_required"):
+        await cb.message.answer(f"Lid #{lead.id}: <b>{STAGE_LABELS[stage]}</b>. Keyingi qadam qachon?",
+                                reply_markup=next_kb(lead.id))
+    await cb.answer(f"Bosqich: {STAGE_LABELS[stage]}", show_alert=stage == "won")
+
+
+@router.callback_query(F.data.startswith("lr:"))
+async def lead_lost(cb: CallbackQuery, session: AsyncSession, agent: Agent):
+    _, lid, idx = cb.data.split(":")
+    lead = await _own_lead(cb, session, agent, int(lid))
+    if not lead:
+        return
+    reasons = await cfg("lost_reasons")
+    reason = reasons[int(idx)] if idx.isdigit() and int(idx) < len(reasons) else "Boshqa"
+    await set_stage(session, lead, "lost", agent.id, lost_reason=reason)
+    await cb.message.edit_text(f"Lid #{lead.id}: ❌ rad etildi — {escape(reason)}")
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("nxq:"))
+async def next_ask(cb: CallbackQuery):
+    lead_id = int(cb.data.split(":")[1])
+    await cb.message.answer(f"Lid #{lead_id}: keyingi qadam qachon?", reply_markup=next_kb(lead_id))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("nx:"))
+async def next_set(cb: CallbackQuery, session: AsyncSession, agent: Agent):
+    _, lid, code = cb.data.split(":")
+    lead = await _own_lead(cb, session, agent, int(lid))
+    if not lead or code not in NEXT_PRESETS:
+        return
+    text, (days, hour) = NEXT_PRESETS[code]
+    tz = ZoneInfo(get_env().timezone)
+    local_now = datetime.now(tz)
+    at = (local_now + timedelta(days=days)).replace(hour=hour, minute=0, second=0, microsecond=0)
+    if at <= local_now:
+        at = local_now + timedelta(hours=1)
+    await set_next_action(session, lead, text, at.astimezone(UTC), agent.id)
+    await cb.message.edit_text(f"Lid #{lead.id}: ⏭ {text} — <b>{at:%d.%m %H:%M}</b>. O'z vaqtida eslataman.")
+    await cb.answer()
+
+
+@router.message(F.text == B_LEADS)
+async def my_leads(msg: Message, session: AsyncSession, agent: Agent):
+    rows = (await session.execute(select(Lead).where(
+        Lead.agent_id == agent.id, Lead.stage.not_in(("won", "lost"))).order_by(Lead.created_at.desc()).limit(40))).unique().scalars().all()
+    if not rows:
+        return await msg.answer("Ochiq lidlaringiz yo'q 👍")
+    now = datetime.now(UTC)
+    rows = sorted(rows, key=lambda x: -lead_score(x, now)[0])[:20]
+    await msg.answer(f"🔥 Ochiq lidlar: <b>{len(rows)}</b> (avval issiqlari)", reply_markup=ikb(
+        [[(f"{lead_score(x, now)[1].split()[0]} #{x.id} {x.phone} · {STAGE_LABELS[x.stage]}"
+           + (" ⏰" if x.next_action_at and x.next_action_at < now else ""), f"ml:{x.id}")] for x in rows]))
+
+
+@router.callback_query(F.data.startswith("ml:"))
+async def my_lead_card(cb: CallbackQuery, session: AsyncSession, agent: Agent):
+    lead = await _own_lead(cb, session, agent, int(cb.data.split(":")[1]))
+    if not lead:
+        return
+    await cb.message.answer(lead_card_text(lead), reply_markup=lead_kb(lead))
+    await cb.answer()
+
+
+# ---------- Topshiriqlar ----------
+
+@router.message(F.text == B_TASKS)
+async def my_tasks(msg: Message, session: AsyncSession, agent: Agent):
+    tasks = (await session.execute(select(Task).where(
+        Task.assignee_id == agent.id, Task.status.in_(("open", "in_progress")))
+        .order_by(Task.due_at.asc().nulls_last()).limit(20))).unique().scalars().all()
+    if not tasks:
+        return await msg.answer("Ochiq topshiriqlar yo'q ✅")
+    now = datetime.now(UTC)
+    for t in tasks:
+        head = "⏰ Muddati o'tgan topshiriq" if t.is_overdue(now) else ("⏳ Jarayonda" if t.status == "in_progress" else "📌 Topshiriq")
+        await msg.answer(task_text(t, head), reply_markup=ikb(task_kb(t)))
+
+
+@router.callback_query(F.data.startswith("task:"))
+async def task_action(cb: CallbackQuery, session: AsyncSession, agent: Agent):
+    _, tid, status = cb.data.split(":")
+    t = await session.get(Task, int(tid))
+    if not t:
+        return await cb.answer("Topshiriq topilmadi", show_alert=True)
+    if t.assignee_id != agent.id and not agent.can_manage:
+        return await cb.answer("Bu topshiriq sizga berilmagan", show_alert=True)
+    if not t.is_open:
+        return await cb.answer(f"Allaqachon: {TASK_STATUS[t.status]}", show_alert=True)
+    await set_task_status(session, t, status, agent)
+    mark = "✅ Bajarildi" if status == "done" else "⏳ Jarayonda"
+    await cb.message.edit_text(f"{cb.message.html_text}\n\n<b>{mark}</b>",
+                               reply_markup=None if status == "done" else cb.message.reply_markup)
+    await cb.answer(mark)
 
 
 # ---------- KPI ----------
@@ -402,10 +546,12 @@ async def lead_stage(cb: CallbackQuery, session: AsyncSession, agent: Agent):
 @router.message(F.text == B_KPI)
 async def my_kpi(msg: Message, session: AsyncSession, agent: Agent):
     start, end = month_bounds()
-    rows = [r for r in await kpi(session, start, end) if r["agent"].id == agent.id]
-    if not rows:
-        return await msg.answer("Ma'lumot yo'q")
-    r = rows[0]
+    rows = await kpi.agent_kpis(session, start, end)
+    mine = [r for r in rows if r["agent"].id == agent.id]
+    if not mine:
+        return await msg.answer("Bu oy uchun ma'lumot hali yo'q")
+    r = mine[0]
+    place = rows.index(r) + 1
 
     def line(label: str, value, plan, target) -> str:
         bar = ""
@@ -414,12 +560,18 @@ async def my_kpi(msg: Message, session: AsyncSession, agent: Agent):
             bar = f"\n   {'▰' * filled}{'▱' * (10 - filled)} {plan}% (reja {target})"
         return f"{label}: <b>{value}</b>{bar}"
 
+    speed = r["components"]["speed"]
     await msg.answer("\n".join([
-        f"📊 <b>{start:%B %Y}</b> — {escape(agent.full_name)}", "",
-        line("🔥 Lidlar", r["leads"], r["plan_leads"], agent.target_leads),
+        f"📊 <b>{start:%m.%Y}</b> — {escape(agent.full_name)}",
+        f"🏅 KPI ball: <b>{r['score'] if r['score'] is not None else '—'}</b> ({r['grade_label']}) · reytingda {place}-o'rin", "",
+        line("✅ Bitimlar", r["deals"], r["plan_deals"], agent.target_deals),
         line("🏠 Ko'rsatuvlar", r["viewings"], r["plan_viewings"], agent.target_viewings),
-        line("✅ Bitimlar", r["deals"], r["plan_deals"], agent.target_deals), "",
-        f"⚡ O'rtacha javob: <b>{r['avg_response_min'] if r['avg_response_min'] is not None else '—'}</b> daq",
+        line("🆕 Yangi obyektlar", r["listings"], r["plan_listings"], agent.target_listings),
+        f"🔥 Lidlar: <b>{r['contacted']}/{r['leads']}</b> bilan bog'lanilgan", "",
+        f"⚡ O'rtacha javob: <b>{r['avg_response_min'] if r['avg_response_min'] is not None else '—'}</b> daq"
+        + (f" · SLA {speed}%" if speed is not None else ""),
+        f"🗂 Topshiriqlar o'z vaqtida: <b>{r['tasks_on_time']}/{r['tasks_due']}</b>"
+        + (f" · ⚠️ {r['tasks_overdue']} kechikkan" if r["tasks_overdue"] else ""),
         f"🎯 Konversiya: <b>{r['conversion'] if r['conversion'] is not None else '—'}%</b>",
         f"💵 Savdo: <b>{catalog.money(r['revenue'])} $</b> · komissiya: <b>{catalog.money(r['commission'])} $</b>",
     ]))

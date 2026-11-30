@@ -13,8 +13,10 @@
     <div class="side__logo">Nihol <span>admin</span></div>
     {% set path = request.url.path %}
     <nav>
-      <a href="/admin" {% if path == '/admin' %}class="on"{% endif %}>📊 Dashboard</a>
+      <a href="/admin" {% if path == '/admin' %}class="on"{% endif %}>🏛 Bosh sahifa</a>
       <a href="/admin/leads" {% if path.startswith('/admin/leads') %}class="on"{% endif %}>🔥 Lidlar (CRM)</a>
+      <a href="/admin/tasks" {% if path.startswith('/admin/tasks') %}class="on"{% endif %}>🗂 Topshiriqlar</a>
+      <a href="/admin/analytics" {% if path.startswith('/admin/analytics') %}class="on"{% endif %}>📈 Tahlil va KPI</a>
       <a href="/admin/properties" {% if path.startswith('/admin/properties') %}class="on"{% endif %}>🏠 E'lonlar</a>
       {% if me.can_manage %}
       <a href="/admin/agents" {% if path.startswith('/admin/agents') %}class="on"{% endif %}>👔 Xodimlar</a>

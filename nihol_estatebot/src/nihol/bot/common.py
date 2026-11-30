@@ -37,6 +37,8 @@ B_CONTACT = "📞 Aloqa"
 B_ADD = "➕ E'lon qo'shish"
 B_MINE = "📋 Mening e'lonlarim"
 B_KPI = "📊 Mening KPI"
+B_TASKS = "🗂 Topshiriqlarim"
+B_LEADS = "🔥 Mening lidlarim"
 B_CANCEL = "✖️ Bekor qilish"
 
 
@@ -45,12 +47,20 @@ def main_menu(is_agent: bool) -> ReplyKeyboardMarkup:
             [KeyboardButton(text=B_FAVS), KeyboardButton(text=B_SELL)],
             [KeyboardButton(text=B_CONTACT)]]
     if is_agent:
-        rows.insert(0, [KeyboardButton(text=B_ADD), KeyboardButton(text=B_MINE), KeyboardButton(text=B_KPI)])
+        rows[0:0] = [[KeyboardButton(text=B_ADD), KeyboardButton(text=B_MINE)],
+                     [KeyboardButton(text=B_LEADS), KeyboardButton(text=B_TASKS), KeyboardButton(text=B_KPI)]]
     return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 
 def cancel_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text=B_CANCEL)]], resize_keyboard=True)
+
+
+def lead_rows(lead_id: int) -> list[list[tuple[str, str]]]:
+    """Lid bilan ishlash tugmalari (bildirishnomada va "Mening lidlarim" da bir xil)."""
+    return [[("📞 Bog'landim", f"lead:{lead_id}:contacted"), ("📅 Ko'rsatuv", f"lead:{lead_id}:viewing")],
+            [("🤝 Muzokara", f"lead:{lead_id}:negotiation"), ("✅ Bitim", f"lead:{lead_id}:won")],
+            [("⏭ Keyingi qadam", f"nxq:{lead_id}"), ("❌ Rad", f"lead:{lead_id}:lost")]]
 
 
 def ikb(rows: list[list[tuple[str, str]]]) -> InlineKeyboardMarkup:

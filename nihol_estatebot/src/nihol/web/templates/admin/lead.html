@@ -1,0 +1,137 @@
+{% extends "admin/base.html" %}
+{% block title %}Lid #{{ lead.id }}{% endblock %}
+{% set csrf = csrf_token(request) %}
+{% block content %}
+<div class="page-head">
+  <h1><a href="/admin/leads" class="muted">Lidlar</a> / #{{ lead.id }} {{ lead.name or '' }}
+    <span class="stage stage--{{ lead.stage }}">{{ STAGE_LABELS[lead.stage] }}</span></h1>
+  <span class="heat heat--lg" title="Lid bahosi {{ score }}/100">{{ score_label }} · {{ score }}</span>
+</div>
+
+<div class="lead-grid">
+  <div class="col">
+    <section class="card">
+      <h2>Mijoz</h2>
+      <dl class="kv">
+        <dt>Telefon</dt><dd><a href="tel:{{ lead.phone }}"><b>{{ lead.phone }}</b></a></dd>
+        <dt>Ism</dt><dd>{{ lead.name or '—' }}</dd>
+        <dt>Turi</dt><dd>{{ 'Uy sotmoqchi (sotuvchi)' if lead.kind == 'sell' else 'Xaridor / ijarachi' }}</dd>
+        <dt>Manba</dt><dd>{{ SOURCE_LABELS.get(lead.source, lead.source) }}</dd>
+        <dt>Kelgan</dt><dd>{{ lead.created_at|local('%d.%m.%Y %H:%M') }}</dd>
+        <dt>Birinchi aloqa</dt><dd>{% if lead.first_contact_at %}{{ lead.first_contact_at|local }}
+          <small class="muted">({{ ((lead.first_contact_at - lead.created_at).total_seconds() / 60)|round|int }} daq)</small>{% else %}<span class="is-late">hali bog'lanilmagan</span>{% endif %}</dd>
+        {% if lead.note %}<dt>Murojaat</dt><dd>{{ lead.note }}</dd>{% endif %}
+        {% if lead.payload %}<dt>Qo'shimcha</dt><dd><small>{{ lead.payload }}</small></dd>{% endif %}
+      </dl>
+    </section>
+
+    {% if lead.property %}
+    <section class="card">
+      <h2>Qiziqqan obyekt</h2>
+      <a class="prop-mini" href="/uy/{{ lead.property.id }}" target="_blank">
+        {% if lead.property.cover %}<img src="{{ lead.property.cover.url('sm') }}" alt="">{% endif %}
+        <span><b>#{{ lead.property.id }} {{ headline(lead.property) }}</b><br>{{ price_text(lead.property) }} · {{ status_label(lead.property) }}</span>
+      </a>
+      {% if lead.property.owner_phone %}<p class="small muted">Egasi: {{ lead.property.owner_name or '' }} {{ lead.property.owner_phone }}</p>{% endif %}
+      {% if benchmark %}
+      <p class="small">1 m² = <b>{{ money(benchmark.own) }} $</b>, tuman medianasi {{ money(benchmark.median) }} $
+        (<b class="{{ 'is-late' if benchmark.diff_pct > 10 else '' }}">{{ '%+d'|format(benchmark.diff_pct) }}%</b>, {{ benchmark.n }} ta e'lon asosida)</p>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>Bosqich va biriktirish</h2>
+      <form method="post" action="/admin/leads/{{ lead.id }}" class="form-grid">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <label>Agent<select name="agent_id"><option value="">— biriktirilmagan —</option>
+          {% for a in agents %}<option value="{{ a.id }}" {% if a.id == lead.agent_id %}selected{% endif %}>{{ a.full_name }}</option>{% endfor %}</select></label>
+        <label>Bosqich<select name="stage" data-stage>
+          {% for k, v in STAGE_LABELS.items() %}<option value="{{ k }}" {% if k == lead.stage %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+        <label>Rad sababi<select name="lost_reason"><option value="">—</option>
+          {% for r in lost_reasons %}<option {% if lead.lost_reason == r %}selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+        <label>Byudjet, $<input name="budget" value="{{ lead.budget_usd or '' }}" inputmode="numeric"></label>
+        <label>Bitim summasi, $<input name="deal_amount" value="{{ lead.deal_amount_usd or '' }}" inputmode="numeric"></label>
+        <button class="btn">Saqlash</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card card--accent">
+      <h2>Keyingi qadam</h2>
+      {% if lead.next_action_at %}
+        <p class="{% if lead.next_action_at < now and lead.stage not in ('won','lost') %}is-late{% endif %}">
+          <b>{{ lead.next_action }}</b> — {{ lead.next_action_at|local('%d.%m %H:%M') }}</p>
+      {% elif lead.stage not in ('won', 'lost') %}<p class="is-late">Keyingi qadam belgilanmagan — mijoz unutilishi mumkin.</p>{% endif %}
+      {% if lead.stage not in ('won', 'lost') %}
+      <form method="post" action="/admin/leads/{{ lead.id }}/next" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="text" placeholder="Masalan: qayta qo'ng'iroq, hujjat so'rash" required size="28">
+        <input type="datetime-local" name="at" required>
+        <button class="btn btn--sm">Belgilash</button>
+      </form>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>Izoh / qo'ng'iroq</h2>
+      <form method="post" action="/admin/leads/{{ lead.id }}/event" class="stack">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <textarea name="text" rows="2" placeholder="Suhbat natijasi, mijozning talablari..." required></textarea>
+        <div class="inline">
+          <label class="chk"><input type="radio" name="type" value="call" checked> 📞 Qo'ng'iroq</label>
+          <label class="chk"><input type="radio" name="type" value="note"> 📝 Izoh</label>
+          <button class="btn btn--sm">Qo'shish</button>
+        </div>
+      </form>
+      <ol class="timeline">
+        {% for e, who in events %}
+        <li class="ev ev--{{ e.type }}"><span class="ev__t">{{ e.created_at|local }}</span>
+          <b>{{ EVENT_LABELS.get(e.type, e.type) }}</b> {{ e.text or '' }} <small class="muted">{{ who or '' }}</small></li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Ko'rsatuvlar</h2>
+      {% for v in viewings %}
+      <form method="post" action="/admin/viewings/{{ v.id }}" class="inline view-row">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <b>{{ v.scheduled_at|local('%d.%m %H:%M') }}</b> <a href="/uy/{{ v.property_id }}" target="_blank">#{{ v.property_id }}</a>
+        <select name="status">{% for k, t in [('planned','Rejada'),('done',"O'tkazildi"),('no_show','Kelmadi'),('cancelled','Bekor')] %}
+          <option value="{{ k }}" {% if v.status == k %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+        <input name="feedback" value="{{ v.feedback or '' }}" placeholder="Mijoz fikri">
+        <button class="btn btn--sm btn--ghost">✓</button>
+      </form>
+      {% else %}<p class="muted">Ko'rsatuv yo'q.</p>{% endfor %}
+      <form method="post" action="/admin/leads/{{ lead.id }}/viewing" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="property_id" placeholder="E'lon #" size="6" value="{{ lead.property_id or '' }}" required>
+        <input type="datetime-local" name="at" required>
+        <button class="btn btn--sm">+ Ko'rsatuv</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Topshiriqlar</h2>
+      {% for t in tasks %}<p class="{% if t.is_overdue(now) %}is-late{% endif %}">{{ PRIORITY_LABELS[t.priority].split()[0] }} <b>{{ t.title }}</b>
+        — {{ t.assignee.full_name if t.assignee else '—' }}, {{ t.due_at|local }} · {{ TASK_STATUS[t.status] }}</p>{% endfor %}
+      <form method="post" action="/admin/tasks" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="lead_id" value="{{ lead.id }}">
+        <input name="title" placeholder="Topshiriq" required size="22">
+        <select name="assignee_id">{% for a in agents %}<option value="{{ a.id }}" {% if a.id == lead.agent_id %}selected{% endif %}>{{ a.full_name }}</option>{% endfor %}</select>
+        <input type="datetime-local" name="due_at">
+        <button class="btn btn--sm">+ Topshiriq</button>
+      </form>
+    </section>
+
+    {% if matches %}
+    <section class="card">
+      <h2>Mijozga taklif qilish mumkin</h2>
+      {% for p in matches %}<a class="row-link" href="/uy/{{ p.id }}" target="_blank">#{{ p.id }} {{ headline(p) }} — <b>{{ price_text(p) }}</b></a>{% endfor %}
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "admin/base.html" %}
+{% block title %}Tahlil{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Tahlil va KPI <small>{{ label }}</small></h1>
+  <div class="tabs tabs--inline">
+    {% for k, v in periods.items() %}<a href="?p={{ k }}" {% if period == k %}class="on"{% endif %}>{{ v[2] }}</a>{% endfor %}
+  </div>
+</div>
+
+<h2>Xodimlar KPI reytingi</h2>
+<p class="muted small">Vaznlar: bitimlar {{ weights.deals }}, ko'rsatuvlar {{ weights.viewings }}, lidlar bilan ishlash {{ weights.leads }},
+  javob tezligi {{ weights.speed }}, topshiriqlar {{ weights.tasks }}, yangi obyektlar {{ weights.listings }}
+  {% if me.can_manage %}— <a href="/admin/settings#KPI">o'zgartirish</a>{% endif %}. Reja qo'yilmagan ko'rsatkich ballga ta'sir qilmaydi.</p>
+<div class="table-wrap">
+<table class="kpi">
+  <thead><tr><th>Xodim</th><th>Ball</th><th>Bitim</th><th>Savdo, $</th><th>Komissiya, $</th><th>Ko'rsatuv</th>
+    <th>Lid → bog'lanish</th><th>SLA</th><th>O'rt. javob</th><th>Yangi obyekt</th><th>Topshiriq o'z vaqtida</th><th>Konversiya</th><th>Faollik</th></tr></thead>
+  <tbody>
+  {% for r in kpi %}
+  <tr>
+    <td><b>{{ r.agent.full_name }}</b></td>
+    <td><span class="score score--{{ r.grade }}">{{ r.score if r.score is not none else '—' }}</span> {{ r.grade }}</td>
+    <td>{{ r.deals }}{% if r.plan_deals is not none %} <span class="plan" style="--p: {{ [r.plan_deals, 100]|min }}%">{{ r.plan_deals }}%</span>{% endif %}</td>
+    <td>{{ money(r.revenue) }}</td>
+    <td>{{ money(r.commission) }}</td>
+    <td>{{ r.viewings }}{% if r.plan_viewings is not none %} <span class="plan" style="--p: {{ [r.plan_viewings, 100]|min }}%">{{ r.plan_viewings }}%</span>{% endif %}</td>
+    <td>{{ r.contacted }}/{{ r.leads }}</td>
+    <td>{{ r.components.speed ~ '%' if r.components.speed is not none else '—' }}</td>
+    <td>{{ (r.avg_response_min ~ ' daq') if r.avg_response_min is not none else '—' }}</td>
+    <td>{{ r.listings }}{% if r.plan_listings is not none %} <span class="plan" style="--p: {{ [r.plan_listings, 100]|min }}%">{{ r.plan_listings }}%</span>{% endif %}</td>
+    <td>{{ r.tasks_on_time }}/{{ r.tasks_due }}{% if r.tasks_overdue %} <span class="tag tag--late">{{ r.tasks_overdue }}</span>{% endif %}</td>
+    <td>{{ r.conversion ~ '%' if r.conversion is not none else '—' }}</td>
+    <td>{{ r.activity }}</td>
+  </tr>
+  {% else %}<tr><td colspan="13" class="muted">Ma'lumot yo'q</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Sotuv voronkasi <small>{{ funnel.total }} lid</small></h2>
+    <div class="funnel-bars">
+      {% for st in funnel.steps %}
+      <div class="fbar"><span class="fbar__label">{{ STAGE_LABELS[st.stage] }}</span>
+        <span class="fbar__track"><i style="width: {{ st.of_total or 0 }}%"></i></span><b>{{ st.count }}</b>
+        <small>{% if st.from_prev is defined and st.from_prev is not none %}{{ st.from_prev }}%{% endif %}</small></div>
+      {% endfor %}
+    </div>
+    <dl class="kv">
+      <dt>Ochiq lidlar</dt><dd>{{ pipeline.open }} (potensial {{ money(pipeline.value) }} $)</dd>
+      <dt>Bitimgacha o'rtacha</dt><dd>{{ pipeline.avg_days_to_close ~ ' kun' if pipeline.avg_days_to_close is not none else '—' }}</dd>
+      <dt>Keyingi qadamsiz</dt><dd class="{{ 'is-late' if pipeline.no_next_action }}">{{ pipeline.no_next_action }}</dd>
+      <dt>Keyingi qadami kechikkan</dt><dd class="{{ 'is-late' if pipeline.overdue_next_action }}">{{ pipeline.overdue_next_action }}</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Manbalar</h2>
+    <table class="mini"><thead><tr><th>Manba</th><th>Lid</th><th>Bitim</th><th>Konversiya</th></tr></thead><tbody>
+    {% for r in sources %}<tr><td>{{ SOURCE_LABELS.get(r.source, r.source) }}</td><td>{{ r.leads }}</td><td>{{ r.won }}</td>
+      <td>{{ r.conversion ~ '%' if r.conversion is not none else '—' }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">—</td></tr>{% endfor %}</tbody></table>
+    <h2>Rad etish sabablari</h2>
+    {% set max_lost = (lost|map(attribute=1)|max) if lost else 1 %}
+    {% for reason, n in lost %}
+      <div class="fbar"><span class="fbar__label">{{ reason }}</span><span class="fbar__track"><i style="width: {{ (n * 100 / max_lost)|round|int }}%"></i></span><b>{{ n }}</b><small></small></div>
+    {% else %}<p class="muted">Rad etilgan lid yo'q.</p>{% endfor %}
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Bozor narxlari <small>o'z bazamiz bo'yicha</small></h2>
+    <p class="muted small">Shahar bo'yicha kvartira 1 m² medianasi: <b>{{ money(market.city_m2) if market.city_m2 else '—' }} $</b>.
+      Narxni belgilash va egasi bilan muzokarada qiyosiy tahlil (CMA) uchun.</p>
+    <table class="mini"><thead><tr><th>Tuman</th><th>Sotuv, 1 m²</th><th>Ijara, oyiga</th></tr></thead><tbody>
+    {% for r in market.rows %}<tr><td>{{ r.district }}</td>
+      <td>{{ (money(r.sale_m2) ~ ' $') if r.sale_m2 else '—' }} <small class="muted">({{ r.sale_n }})</small></td>
+      <td>{{ (money(r.rent_month) ~ ' $') if r.rent_month else '—' }} <small class="muted">({{ r.rent_n }})</small></td></tr>
+    {% else %}<tr><td colspan="3" class="muted">—</td></tr>{% endfor %}</tbody></table>
+  </section>
+
+  <section class="card">
+    <h2>Talab va taklif <small>tumanlar bo'yicha</small></h2>
+    <p class="muted small">Talab = lidlar + obunalar. Nisbat 1 dan katta — shu tumanda obyekt yetishmaydi, uy egalarini jalb qilish kerak.</p>
+    <table class="mini"><thead><tr><th>Tuman</th><th>Lid</th><th>Obuna</th><th>Faol e'lon</th><th>Nisbat</th></tr></thead><tbody>
+    {% for r in demand %}<tr><td>{{ r.district }}</td><td>{{ r.leads }}</td><td>{{ r.subs }}</td><td>{{ r.supply }}</td>
+      <td class="{{ 'is-late' if r.ratio and r.ratio > 1 }}">{{ r.ratio if r.ratio is not none else '∞' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">—</td></tr>{% endfor %}</tbody></table>
+  </section>
+</div>
+
+<section class="card">
+  <h2>Uzoq turib qolgan e'lonlar <small>{{ stale_days }} kundan ortiq</small></h2>
+  <table class="mini"><thead><tr><th>E'lon</th><th>Narx</th><th>Kun</th><th>Ko'rish</th><th>Lid</th><th>Tavsiya</th></tr></thead><tbody>
+  {% for r in stale %}<tr><td><a href="/uy/{{ r.p.id }}" target="_blank">#{{ r.p.id }} {{ headline(r.p) }}</a></td><td>{{ price_text(r.p) }}</td>
+    <td>{{ r.days }}</td><td>{{ r.p.views_count }}</td><td>{{ r.leads }}</td><td class="small">{{ r.advice }}</td></tr>
+  {% else %}<tr><td colspan="6" class="muted">Hammasi yaxshi — uzoq turib qolgan e'lon yo'q.</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

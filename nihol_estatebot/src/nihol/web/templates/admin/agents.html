@@ -28,6 +28,7 @@
   <label>Reja: lidlar/oy<input name="target_leads" value="{{ a.target_leads if a else 0 }}" inputmode="numeric"></label>
   <label>Reja: ko'rsatuv/oy<input name="target_viewings" value="{{ a.target_viewings if a else 0 }}" inputmode="numeric"></label>
   <label>Reja: bitim/oy<input name="target_deals" value="{{ a.target_deals if a else 0 }}" inputmode="numeric"></label>
+  <label>Reja: yangi obyekt/oy<input name="target_listings" value="{{ a.target_listings if a else 0 }}" inputmode="numeric"></label>
   <label>Komissiya, %<input name="commission_percent" value="{{ a.commission_percent if a else 0 }}"></label>
   <label>Panel login<input name="login" value="{{ a.login or '' if a else '' }}" autocomplete="off" placeholder="rahbar/admin/moderator uchun"></label>
   <label>Yangi parol<input name="password" type="password" autocomplete="new-password" placeholder="o'zgartirmaslik uchun bo'sh"></label>

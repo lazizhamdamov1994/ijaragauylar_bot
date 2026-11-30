@@ -1,4 +1,4 @@
-"""Admin panel: KPI dashboard, CRM (lidlar), e'lonlar, agentlar, sozlamalar."""
+"""Admin panel: kirish, e'lonlar, xodimlar, sozlamalar. CRM (dashboard, lidlar, topshiriqlar, tahlil) — admin_crm.py."""
 from __future__ import annotations
 
 import secrets
@@ -6,19 +6,17 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nihol.cache import bump_catalog, kv_delete, kv_incr
 from nihol.db import get_session
-from nihol.models import Agent, Lead, LeadEvent, Property, PropertyStatus
+from nihol.models import Agent, Property, PropertyStatus
 from nihol.services import catalog
 from nihol.services import settings as st
 from nihol.services.auth import hash_password, verify_password
 from nihol.services.connections import check_connections
-from nihol.services.leads import STAGE_LABELS, kpi, month_bounds, set_stage
-from nihol.services.media import disk_usage_percent
 from nihol.services.roles import ROLE_HELP, ROLE_LABELS
 from nihol.web.app import templates
 
@@ -79,55 +77,6 @@ async def logout(request: Request):
     return RedirectResponse("/admin/login", status_code=303)
 
 
-# ---------- Dashboard / KPI ----------
-
-@router.get("", response_class=HTMLResponse)
-async def dashboard(request: Request, me: Agent = Depends(current_admin), s: AsyncSession = Depends(get_session)):
-    start, end = month_bounds()
-    stages = dict((await s.execute(
-        select(Lead.stage, func.count()).where(Lead.created_at >= start).group_by(Lead.stage))).all())
-    overdue = (await s.execute(select(func.count(Lead.id)).where(Lead.stage == "new"))).scalar_one()
-    return render(
-        request, "dashboard.html", me=me, kpi=await kpi(s, start, end), month=start,
-        prop_stats=await catalog.stats(s), stages=stages, new_leads=overdue, disk=disk_usage_percent(),
-    )
-
-
-# ---------- CRM ----------
-
-@router.get("/leads", response_class=HTMLResponse)
-async def leads(request: Request, stage: str | None = None, me: Agent = Depends(current_admin),
-                s: AsyncSession = Depends(get_session)):
-    stmt = select(Lead).order_by(Lead.created_at.desc()).limit(200)
-    if stage in STAGE_LABELS:
-        stmt = stmt.where(Lead.stage == stage)
-    items = (await s.execute(stmt)).unique().scalars().all()
-    agents = (await s.execute(select(Agent).where(Agent.is_active.is_(True)))).scalars().all()
-    counts = dict((await s.execute(select(Lead.stage, func.count()).group_by(Lead.stage))).all())
-    return render(request, "leads.html", me=me, items=items, stage=stage, agents=agents, counts=counts)
-
-
-@router.post("/leads/{lead_id}", dependencies=[Depends(check_csrf)])
-async def lead_update(lead_id: int, request: Request, me: Agent = Depends(current_admin),
-                      s: AsyncSession = Depends(get_session)):
-    form = await request.form()
-    lead = await s.get(Lead, lead_id)
-    if not lead:
-        raise HTTPException(404)
-    if form.get("agent_id") is not None:
-        new_agent = int(form["agent_id"]) if form["agent_id"] else None
-        if new_agent != lead.agent_id:
-            lead.agent_id = new_agent
-            s.add(LeadEvent(lead_id=lead.id, agent_id=me.id, type="assign", text=f"agent={new_agent}"))
-    if form.get("note"):
-        s.add(LeadEvent(lead_id=lead.id, agent_id=me.id, type="note", text=str(form["note"])[:1000]))
-    await s.commit()
-    amount = str(form.get("deal_amount") or "").replace(" ", "")
-    await set_stage(s, lead, str(form.get("stage") or lead.stage), me.id,
-                    int(amount) if amount.isdigit() else None)
-    return RedirectResponse(request.headers.get("referer") or "/admin/leads", status_code=303)
-
-
 # ---------- E'lonlar ----------
 
 @router.get("/properties", response_class=HTMLResponse)
@@ -183,6 +132,7 @@ async def agent_save(request: Request, me: Agent = Depends(current_manager), s: 
     agent.tg_id = int(tg) if tg.lstrip("-").isdigit() else None
     agent.is_active = f.get("is_active") == "on"
     agent.target_leads, agent.target_viewings, agent.target_deals = num("target_leads"), num("target_viewings"), num("target_deals")
+    agent.target_listings = num("target_listings")
     agent.commission_percent = num("commission_percent", float)
     role = str(f.get("role") or "agent")
     if role == "director" and not me.is_director and agent.role != "director":

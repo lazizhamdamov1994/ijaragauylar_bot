@@ -36,6 +36,7 @@ from nihol.cache import Q_MEDIA, Q_NOTIFY, kv_delete_prefix, queue_sizes
 from nihol.db import engine, session_scope
 from nihol.models import Agent, Job, Lead, Property, PropertyMedia, SavedSearch, Viewing
 from nihol.services import settings as st
+from nihol.services.leads import month_bounds
 from nihol.worker import main as worker
 
 ids = itertools.count(1000)
@@ -303,6 +304,88 @@ async def main():
         sales, n_sale = await cat.search(s, cat.Filters(deal="sale"))
     assert r.id in [x.id for x in rents] and r.id not in [x.id for x in sales]
     print(f"✓ ijara: #{r.id} 450 $/oy, depozit va muddat saqlandi, ijara kanaliga chiqdi, qidiruvda alohida")
+
+    # 12) CRM: keyingi qadam va rad sababi
+    from datetime import UTC
+
+    from nihol.cache import once
+    from nihol.models import Task
+    from nihol.services import kpi as kpi_s
+    from nihol.services.tasks import create_task
+    async with session_scope() as s:
+        lead2 = Lead(phone="+998901110022", name="Rad mijoz", source="site", agent_id=agent_row.id, property_id=pid)
+        s.add(lead2)
+    await feed(cb_update(AGENT, f"lead:{lead2.id}:contacted"))
+    assert any("Keyingi qadam qachon" in t for t in texts(AGENT))
+    await feed(cb_update(AGENT, f"nx:{lead2.id}:tom"))
+    async with session_scope() as s:
+        l2 = await s.get(Lead, lead2.id)
+        assert l2.next_action == "Ertaga qo'ng'iroq" and l2.next_action_at > datetime.now(UTC), l2.__dict__
+        l2.next_action_at = datetime.now(UTC) - timedelta(minutes=1)  # vaqti keldi
+    await worker.crm_once()
+    await worker.notify_once()
+    assert any("Keyingi qadam vaqti" in t for t in texts(AGENT))
+    await feed(cb_update(AGENT, f"lead:{lead2.id}:lost"))
+    assert any("nima sababdan" in t for t in texts(AGENT))
+    await feed(cb_update(AGENT, f"lr:{lead2.id}:0"))
+    async with session_scope() as s:
+        l2 = await s.get(Lead, lead2.id)
+    assert l2.stage == "lost" and l2.lost_reason == "Narx qimmat" and l2.next_action_at is None, l2.__dict__
+    print("✓ CRM: «Bog'landim» -> keyingi qadam tugmalari, vaqtida eslatma, rad sababi saqlandi")
+
+    # 13) Topshiriq: rahbar beradi -> agentga keladi -> eslatma -> muddati o'tadi -> botda bajaradi
+    while (await queue_sizes()).get(Q_NOTIFY):
+        await worker.notify_once()
+    async with session_scope() as s:
+        boss = (await s.execute(select(Agent).where(Agent.tg_id == ADMIN))).scalars().first()
+        ag = (await s.execute(select(Agent).where(Agent.tg_id == AGENT))).scalars().first()
+        t1 = await create_task(s, title="Chilonzordagi uyni suratga olish", assignee=ag, created_by=boss,
+                               due_at=datetime.now(UTC) + timedelta(minutes=30), priority="high", lead_id=lead.id)
+    await worker.notify_once()
+    assert any("Yangi topshiriq" in t and "suratga olish" in t for t in texts(AGENT)), texts(AGENT)[-2:]
+    await worker.crm_once()  # 30 daqiqa qoldi, eslatma 60 daqiqa oldin -> eslatadi
+    await worker.notify_once()
+    assert any("muddati yaqin" in t for t in texts(AGENT))
+    async with session_scope() as s:
+        (await s.get(Task, t1.id)).due_at = datetime.now(UTC) - timedelta(minutes=5)
+    await worker.crm_once()
+    while (await queue_sizes()).get(Q_NOTIFY):
+        await worker.notify_once()
+    assert any("muddati o'tdi" in t for t in texts(AGENT)) and any("muddati o'tdi" in t for t in texts(ADMIN))
+    await feed(msg_update(AGENT, "🗂 Topshiriqlarim"))
+    await feed(cb_update(CLIENT, f"task:{t1.id}:done"))  # begona odam bajarolmaydi
+    async with session_scope() as s:
+        assert (await s.get(Task, t1.id)).status == "open"
+    await feed(cb_update(AGENT, f"task:{t1.id}:done"))
+    await worker.notify_once()
+    async with session_scope() as s:
+        t1 = await s.get(Task, t1.id)
+    assert t1.status == "done" and t1.done_at
+    assert any("Topshiriq bajarildi" in t and "kech" in t for t in texts(ADMIN)), texts(ADMIN)[-2:]
+    print("✓ topshiriq: xodimga yetdi, eslatma va «muddati o'tdi» keldi, botda bajarildi, rahbarga xabar")
+
+    # 14) KPI ball va kunlik hisobot (hisobot guruhiga)
+    await feed(msg_update(AGENT, "📊 Mening KPI"))
+    assert any("KPI ball" in t for t in texts(AGENT))
+    start, end = month_bounds()
+    async with session_scope() as s:
+        rows = await kpi_s.agent_kpis(s, start, end)
+        fun = await kpi_s.funnel(s, start, end)
+        await kpi_s.market(s)
+        await kpi_s.stale_listings(s, 0)
+        await kpi_s.demand(s, start, end)
+    me_row = next(r for r in rows if r["agent"].tg_id == AGENT)
+    assert me_row["score"] is not None and me_row["grade"] in "ABCD" and me_row["tasks_due"] >= 1, me_row
+    assert fun["steps"][0]["count"] >= fun["steps"][-1]["count"]
+    REPORTS = -100999
+    now_local = datetime.now(ZoneInfo("Asia/Tashkent"))
+    await st.save({"reports_chat_id": str(REPORTS), "daily_report_time": f"{now_local:%H:%M}", "daily_report": "on"})
+    await kv_delete_prefix("report:")
+    await worker.crm_once()
+    await worker.notify_once()
+    assert any("Kunlik hisobot" in t for t in texts(REPORTS)), texts(REPORTS)
+    assert not await once(f"report:{now_local:%Y-%m-%d}:{now_local:%H:%M}", 10)  # ikkinchi marta yuborilmaydi
+    print(f"✓ KPI: {me_row['agent'].full_name} — {me_row['score']} ball ({me_row['grade']}), kunlik hisobot hisobot guruhiga ketdi")
     print(f"\nJami Telegram so'rovlari: {len(SENT)}")
     await engine.dispose()
 

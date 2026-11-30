@@ -1,0 +1,64 @@
+{% extends "admin/base.html" %}
+{% block title %}Topshiriqlar{% endblock %}
+{% set csrf = csrf_token(request) %}
+{% block content %}
+<div class="page-head"><h1>Topshiriqlar</h1></div>
+
+<details class="card new-task" {% if not items %}open{% endif %}>
+  <summary><b>+ Yangi topshiriq</b> <span class="muted small">— xodimga Telegram orqali darhol yetadi, muddatdan oldin eslatiladi</span></summary>
+  <form method="post" action="/admin/tasks" class="form-grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="span-2">Topshiriq<input name="title" required maxlength="200" placeholder="Masalan: Chilonzordagi 3 xonalini suratga olish"></label>
+    <label>Kimga<select name="assignee_id">{% for a in agents %}<option value="{{ a.id }}">{{ a.full_name }}</option>{% endfor %}</select></label>
+    <label>Muddat<input type="datetime-local" name="due_at" required></label>
+    <label>Ustuvorlik<select name="priority">{% for k, v in PRIORITY_LABELS.items() %}<option value="{{ k }}" {% if k == 'normal' %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Lid # (ixtiyoriy)<input name="lead_id" inputmode="numeric"></label>
+    <label>E'lon # (ixtiyoriy)<input name="property_id" inputmode="numeric"></label>
+    <label class="span-3">Tavsif<textarea name="description" rows="2"></textarea></label>
+    <button class="btn">Topshiriq berish</button>
+  </form>
+</details>
+
+<div class="tabs">
+  {% for k, v in [('open', 'Ochiq'), ('overdue', '⏰ Muddati o\'tgan'), ('done', 'Bajarilgan'), ('all', 'Barchasi')] %}
+  <a href="/admin/tasks?v={{ k }}" {% if view == k and not q.get('mine') %}class="on"{% endif %}>{{ v }}</a>
+  {% endfor %}
+  <a href="/admin/tasks?v=open&mine=1" {% if q.get('mine') %}class="on"{% endif %}>👤 Menga</a>
+</div>
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th>#</th><th>Topshiriq</th><th>Kimga</th><th>Muddat</th><th>Ustuvorlik</th><th>Holat</th><th></th></tr></thead>
+  <tbody>
+  {% for t in items %}
+  {% set late = t.is_overdue(now) %}
+  <tr class="{% if late %}row-late{% endif %}">
+    <td>{{ t.id }}</td>
+    <td><b>{{ t.title }}</b>{% if t.description %}<div class="note">{{ t.description|truncate(160) }}</div>{% endif %}
+      {% if t.lead_id %}<a class="small" href="/admin/leads/{{ t.lead_id }}">Lid #{{ t.lead_id }}</a>{% endif %}
+      {% if t.property_id %}<a class="small" href="/uy/{{ t.property_id }}" target="_blank">E'lon #{{ t.property_id }}</a>{% endif %}
+      {% if t.result %}<div class="note">✍️ {{ t.result }}</div>{% endif %}
+      <div class="small muted">Berdi: {{ t.created_by.full_name if t.created_by else '—' }}</div></td>
+    <td>{{ t.assignee.full_name if t.assignee else '—' }}</td>
+    <td class="nowrap">{{ t.due_at|local }}{% if late %}<br><span class="tag tag--late">kechikdi</span>{% endif %}
+      {% if t.done_at %}<br><small class="muted">bajarildi {{ t.done_at|local }}</small>{% endif %}</td>
+    <td>{{ PRIORITY_LABELS[t.priority] }}</td>
+    <td>{{ TASK_STATUS[t.status] }}</td>
+    <td>
+      {% if t.is_open %}
+      <form method="post" action="/admin/tasks/{{ t.id }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input name="result" placeholder="Natija" size="12">
+        <button class="btn btn--sm" name="status" value="done">✅</button>
+        <button class="btn btn--sm btn--ghost" name="status" value="cancelled" title="Bekor qilish">✖</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">Topshiriq yo'q</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

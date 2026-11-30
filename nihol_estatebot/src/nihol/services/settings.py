@@ -89,6 +89,33 @@ DEFS: list[Def] = [
         help="Shu vaqtda bog'lanilmasa adminga ogohlantirish keladi."),
     Def("viewing_reminder_hours", "CRM", "Ko'rishdan necha soat oldin eslatma", type="int", default=2),
 
+    Def("next_action_required", "CRM", "Har bir lidda «keyingi qadam» majburiy", type="bool", default=True,
+        help="Lid «Bog'lanildi» bosqichiga o'tganda agentdan keyingi qadam va sanasini so'raydi; muddati o'tsa eslatadi."),
+    Def("lost_reasons", "CRM", "Rad etish sabablari", type="list",
+        default=["Narx qimmat", "Boshqa uy topdi", "Javob bermayapti", "Fikridan qaytdi", "Ipoteka/kredit chiqmadi",
+                 "Joylashuv mos emas", "Boshqa"],
+        help="Lid «Rad etildi» bo'lganda tanlanadi — tahlil bo'limida qaysi sabab ko'pligi ko'rinadi."),
+    Def("stale_listing_days", "CRM", "E'lon necha kunda «uzoq turib qolgan» hisoblanadi", type="int", default=45,
+        help="Shu muddatda sotilmagan va lid kam bo'lgan e'lonlar tahlilda narxni qayta ko'rib chiqish uchun belgilanadi."),
+
+    # --- Topshiriqlar va hisobotlar ---
+    Def("task_reminder_minutes", "Topshiriqlar", "Muddatdan necha daqiqa oldin eslatish", type="int", default=60),
+    Def("daily_report", "Topshiriqlar", "Kunlik hisobot (hisobot guruhiga)", type="bool", default=True,
+        help="Kun yakunida: yangi lidlar, ko'rsatuvlar, bitimlar, muddati o'tgan topshiriqlar, KPI reytingi."),
+    Def("daily_report_time", "Topshiriqlar", "Kunlik hisobot vaqti", type="times", default=["19:00"]),
+
+    # --- KPI vaznlari (jami 100 bo'lishi shart emas — nisbat bo'yicha hisoblanadi) ---
+    Def("kpi_w_deals", "KPI", "Vazn: bitimlar", type="int", default=35, help="Oylik bitim rejasining bajarilishi"),
+    Def("kpi_w_viewings", "KPI", "Vazn: ko'rsatuvlar", type="int", default=20, help="Oylik ko'rsatuv rejasining bajarilishi"),
+    Def("kpi_w_leads", "KPI", "Vazn: lidlar bilan ishlash", type="int", default=10,
+        help="Olingan lidlardan nechtasi bilan bog'lanilgani (foizda)"),
+    Def("kpi_w_speed", "KPI", "Vazn: javob tezligi (SLA)", type="int", default=15,
+        help="Lidga belgilangan daqiqa ichida bog'langanlar ulushi"),
+    Def("kpi_w_tasks", "KPI", "Vazn: topshiriqlar intizomi", type="int", default=10,
+        help="Muddati shu oyga to'g'ri kelgan topshiriqlardan o'z vaqtida bajarilganlari"),
+    Def("kpi_w_listings", "KPI", "Vazn: yangi obyektlar", type="int", default=10,
+        help="Agent jalb qilgan yangi e'lonlar (oylik reja bo'yicha)"),
+
     # --- Media ---
     Def("max_photos", "Media", "E'londagi maksimal rasm soni", type="int", default=12),
     Def("max_video_mb", "Media", "Video hajmi limiti (MB)", type="int", default=20,

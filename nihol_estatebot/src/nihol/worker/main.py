@@ -23,7 +23,7 @@ from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from sqlalchemy import and_, select, update
 
-from nihol.bot.common import ikb, photo_input, remember_ids
+from nihol.bot.common import ikb, lead_rows, photo_input, remember_ids
 from nihol.cache import (
     Q_MEDIA,
     Q_NOTIFY,
@@ -46,12 +46,14 @@ from nihol.models import (
     Property,
     PropertyMedia,
     SavedSearch,
+    Task,
     User,
     Viewing,
 )
-from nihol.services import catalog
+from nihol.services import catalog, kpi
 from nihol.services.media import delete_files, disk_usage_percent, process_image, process_video, sha256
 from nihol.services.settings import DEF_BY_KEY, cfg, load_all
+from nihol.services.tasks import task_kb, task_text
 
 log = logging.getLogger("nihol.worker")
 TZ = ZoneInfo(get_env().timezone)
@@ -127,8 +129,7 @@ async def media_once() -> None:
 
 def _buttons(kind: str | None, lead_id: int | None):
     if kind == "lead" and lead_id:
-        return ikb([[("📞 Bog'landim", f"lead:{lead_id}:contacted"), ("📅 Ko'rsatuv", f"lead:{lead_id}:viewing")],
-                    [("✅ Bitim", f"lead:{lead_id}:won"), ("❌ Rad", f"lead:{lead_id}:lost")]])
+        return ikb(lead_rows(lead_id))
     if kind and kind.startswith("mod:"):
         pid = kind.split(":")[1]
         return ikb([[("✅ Tasdiqlash", f"mod:{pid}:ok"), ("↩️ Qaytarish", f"mod:{pid}:no")],
@@ -258,6 +259,56 @@ async def send_to_channel(bot: Bot, st: dict, p: Property, kind: str):
     return msg
 
 
+# ---------- CRM: topshiriqlar, keyingi qadam, kunlik hisobot ----------
+
+async def crm_once() -> None:
+    now = datetime.now(UTC)
+    st = await load_all()
+    async with session_scope() as s:
+        # 1) Topshiriq muddatidan oldin eslatma
+        soon = (await s.execute(select(Task).where(
+            Task.status.in_(("open", "in_progress")), Task.reminded.is_(False), Task.due_at > now,
+            Task.due_at <= now + timedelta(minutes=st["task_reminder_minutes"])))).unique().scalars().all()
+        for t in soon:
+            if t.assignee and t.assignee.tg_id:
+                await notify(task_text(t, "⏰ Eslatma: topshiriq muddati yaqin"), chat_id=t.assignee.tg_id, kb=task_kb(t))
+            t.reminded = True
+
+        # 2) Muddati o'tgan topshiriq — ijrochi va topshiriq beruvchiga bir marta
+        late = (await s.execute(select(Task).where(
+            Task.status.in_(("open", "in_progress")), Task.overdue_notified.is_(False), Task.due_at < now))).unique().scalars().all()
+        for t in late:
+            if t.assignee and t.assignee.tg_id:
+                await notify(task_text(t, "⚠️ Topshiriq muddati o'tdi"), chat_id=t.assignee.tg_id, kb=task_kb(t))
+            if t.created_by and t.created_by.tg_id and t.created_by_id != t.assignee_id:
+                who = escape(t.assignee.full_name) if t.assignee else "—"
+                await notify(f"⚠️ Topshiriq #{t.id} muddati o'tdi: <b>{escape(t.title)}</b>\n👔 {who}",
+                             chat_id=t.created_by.tg_id)
+            t.overdue_notified = True
+
+        # 3) Lidda keyingi qadam vaqti keldi — agentga lid tugmalari bilan
+        due = (await s.execute(select(Lead).where(
+            Lead.next_action_at <= now + timedelta(minutes=5), Lead.next_action_reminded.is_(False),
+            Lead.stage.not_in(("won", "lost"))))).unique().scalars().all()
+        for lead in due:
+            text = (f"⏭ <b>Keyingi qadam vaqti</b>: {escape(lead.next_action or '')}\n"
+                    f"Lid #{lead.id} · {escape(lead.name or '')} · 📞 {lead.phone}")
+            if lead.agent and lead.agent.tg_id:
+                await notify(text, chat_id=lead.agent.tg_id, lead_id=lead.id, buttons="lead")
+            else:
+                await notify(text, lead_id=lead.id, to="leads")
+            lead.next_action_reminded = True
+
+    # 4) Kunlik hisobot (hisobot guruhiga, sozlangan vaqtda, kuniga bir marta)
+    local_now = datetime.now(TZ)
+    if st["daily_report"]:
+        for t in st["daily_report_time"]:
+            at = datetime.combine(local_now.date(), datetime.strptime(t, "%H:%M").time(), TZ)
+            if at <= local_now < at + timedelta(minutes=30) and await once(f"report:{local_now:%Y-%m-%d}:{t}", 86400 * 2):
+                async with session_scope() as s:
+                    await notify(await kpi.daily_report_text(s, TZ), to="reports")
+
+
 # ---------- Uy ishlari ----------
 
 async def house_once() -> None:
@@ -339,6 +390,7 @@ async def main() -> None:
         forever("notify", notify_once, 0),
         forever("channel", channel_once, 30),
         forever("house", house_once, 60),
+        forever("crm", crm_once, 60),
     )
 
 

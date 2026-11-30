@@ -1,45 +1,72 @@
 {% extends "admin/base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}Boshqaruv paneli{% endblock %}
 {% block content %}
-<h1>Dashboard <small>{{ month.strftime('%Y-%m') }}</small></h1>
+<div class="page-head">
+  <h1>Assalomu alaykum, {{ me.full_name.split()[0] }} <small>{{ month.strftime('%Y-%m') }}</small></h1>
+  <a class="btn btn--ghost" href="/admin/analytics">📈 To'liq tahlil</a>
+</div>
 
 <div class="stats">
   <a class="stat {% if new_leads %}stat--hot{% endif %}" href="/admin/leads?stage=new"><b>{{ new_leads }}</b><span>Javob kutayotgan lidlar</span></a>
-  <a class="stat" href="/admin/properties?status=published"><b>{{ prop_stats.get('published', 0) }}</b><span>Sotuvda</span></a>
+  <a class="stat {% if overdue_tasks %}stat--hot{% endif %}" href="/admin/tasks?v=overdue"><b>{{ overdue_tasks }}</b><span>Muddati o'tgan topshiriqlar</span></a>
+  <a class="stat {% if pipeline.overdue_next_action %}stat--warn{% endif %}" href="/admin/leads?f=overdue"><b>{{ pipeline.overdue_next_action }}</b><span>Keyingi qadami kechikkan lidlar</span></a>
+  <a class="stat" href="/admin/leads"><b>{{ pipeline.open }}</b><span>Ochiq lidlar · {{ money(pipeline.value) }} $</span></a>
+  <a class="stat" href="/admin/properties?status=published"><b>{{ prop_stats.get('published', 0) }}</b><span>Faol e'lonlar</span></a>
   <a class="stat" href="/admin/properties?status=moderation"><b>{{ prop_stats.get('moderation', 0) }}</b><span>Tekshiruvda</span></a>
-  <a class="stat" href="/admin/properties?status=reserved"><b>{{ prop_stats.get('reserved', 0) }}</b><span>Bron</span></a>
-  <a class="stat" href="/admin/properties?status=sold"><b>{{ prop_stats.get('sold', 0) }}</b><span>Sotilgan (jami)</span></a>
-  <div class="stat {% if disk >= 85 %}stat--hot{% endif %}"><b>{{ disk }}%</b><span>Disk band</span></div>
 </div>
 
-<h2>Shu oy voronkasi</h2>
-<div class="funnel">
-  {% for k, v in STAGE_LABELS.items() %}
-  <a href="/admin/leads?stage={{ k }}" class="funnel__step"><b>{{ stages.get(k, 0) }}</b><span>{{ v }}</span></a>
-  {% endfor %}
+<div class="grid-2">
+  <section class="card">
+    <h2>Shu oy voronkasi <small>{{ funnel.total }} lid</small></h2>
+    <div class="funnel-bars">
+      {% for st in funnel.steps %}
+      <a href="/admin/leads?stage={{ st.stage }}" class="fbar">
+        <span class="fbar__label">{{ STAGE_LABELS[st.stage] }}</span>
+        <span class="fbar__track"><i style="width: {{ st.of_total or 0 }}%"></i></span>
+        <b>{{ st.count }}</b>
+        <small>{% if st.from_prev is defined and st.from_prev is not none %}{{ st.from_prev }}%{% endif %}</small>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="muted small">O'ngdagi foiz — oldingi bosqichdan o'tish. Rad etilgan: {{ funnel.lost }}.</p>
+  </section>
+
+  <section class="card">
+    <h2>Bugungi ko'rsatuvlar</h2>
+    {% for v in today_views %}
+      <a class="row-link" href="/admin/leads/{{ v.lead_id }}"><b>{{ v.scheduled_at|local('%H:%M') }}</b>
+        #{{ v.property_id }} {{ headline(v.property) if v.property else '' }}</a>
+    {% else %}<p class="muted">Bugun ko'rsatuv yo'q.</p>{% endfor %}
+    <h2>Mening topshiriqlarim</h2>
+    {% for t in my_tasks %}
+      <a class="row-link {% if t.is_overdue(now) %}is-late{% endif %}" href="/admin/tasks?mine=1">
+        <span>{{ PRIORITY_LABELS[t.priority].split()[0] }}</span> {{ t.title }} <small class="muted">{{ t.due_at|local }}</small></a>
+    {% else %}<p class="muted">Ochiq topshiriq yo'q.</p>{% endfor %}
+  </section>
 </div>
 
-<h2>Agentlar KPI</h2>
+<h2>Xodimlar reytingi (KPI ball)</h2>
 <div class="table-wrap">
-<table>
-  <thead><tr><th>Agent</th><th>Lidlar</th><th>Ko'rsatuvlar</th><th>Bitimlar</th><th>Konversiya</th><th>Javob tezligi</th><th>Savdo, $</th><th>Komissiya, $</th></tr></thead>
+<table class="kpi">
+  <thead><tr><th>#</th><th>Xodim</th><th>KPI ball</th><th>Bitimlar</th><th>Ko'rsatuvlar</th><th>Lidlar</th><th>Javob tezligi</th><th>Topshiriqlar</th><th>Savdo, $</th></tr></thead>
   <tbody>
   {% for r in kpi %}
     <tr>
+      <td>{{ loop.index }}</td>
       <td><b>{{ r.agent.full_name }}</b></td>
-      <td>{{ r.leads }}{% if r.plan_leads is not none %} <span class="plan" style="--p: {{ [r.plan_leads, 100]|min }}%">{{ r.plan_leads }}%</span>{% endif %}</td>
-      <td>{{ r.viewings }}{% if r.plan_viewings is not none %} <span class="plan" style="--p: {{ [r.plan_viewings, 100]|min }}%">{{ r.plan_viewings }}%</span>{% endif %}</td>
+      <td><span class="score score--{{ r.grade }}">{{ r.score if r.score is not none else '—' }}</span> <small class="muted">{{ r.grade_label }}</small></td>
       <td>{{ r.deals }}{% if r.plan_deals is not none %} <span class="plan" style="--p: {{ [r.plan_deals, 100]|min }}%">{{ r.plan_deals }}%</span>{% endif %}</td>
-      <td>{{ r.conversion ~ '%' if r.conversion is not none else '—' }}</td>
+      <td>{{ r.viewings }}{% if r.plan_viewings is not none %} <span class="plan" style="--p: {{ [r.plan_viewings, 100]|min }}%">{{ r.plan_viewings }}%</span>{% endif %}</td>
+      <td>{{ r.contacted }}/{{ r.leads }}</td>
       <td>{{ (r.avg_response_min ~ ' daq') if r.avg_response_min is not none else '—' }}</td>
+      <td>{{ r.tasks_on_time }}/{{ r.tasks_due }}{% if r.tasks_overdue %} <span class="tag tag--late">{{ r.tasks_overdue }} kechikkan</span>{% endif %}</td>
       <td>{{ money(r.revenue) }}</td>
-      <td>{{ money(r.commission) }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="8" class="muted">Agentlar qo'shilmagan. <a href="/admin/agents">Agent qo'shish</a></td></tr>
+    <tr><td colspan="9" class="muted">Xodimlar qo'shilmagan. <a href="/admin/agents">Xodim qo'shish</a></td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-<p class="muted small">Foizlar — oylik reja bajarilishi. Javob tezligi — lid kelgandan birinchi bog'lanishgacha o'rtacha vaqt.</p>
+<p class="muted small">KPI ball — oylik rejalar va vaznlar bo'yicha (Sozlamalar → KPI). Disk: {{ disk }}% · navbat: {{ queues.get('notify', 0) }} xabar, {{ queues.get('media', 0) }} media.</p>
 {% endblock %}

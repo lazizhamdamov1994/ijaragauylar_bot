@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy import delete, select
 
 from nihol.db import engine, session_scope
-from nihol.models import Agent
+from nihol.models import Agent, Lead, Property, Task, Viewing
 from nihol.services.auth import hash_password
 from nihol.web.app import app
 
@@ -54,7 +54,7 @@ async def main():
             assert (await mod.get(url)).status_code == 200, url
         for url in ("/admin/agents", "/admin/settings"):
             assert (await mod.get(url)).status_code == 403, url
-        assert "Sozlamalar" not in (await mod.get("/admin")).text
+        assert 'href="/admin/settings"' not in (await mod.get("/admin")).text
         print("✓ rollar: rahbar hamma bo'limga, moderator sozlamalar va xodimlarga kira olmaydi")
 
         # 3) Xodim qo'shish -> taklif havolasi
@@ -78,6 +78,44 @@ async def main():
         r = await boss.post("/admin/settings/check", data={"csrf": csrf_of(page)})
         assert r.status_code == 200 and "Bot token" in r.text, r.text[:300]
         print("✓ sozlamalar: yangi guruh maydonlari, «Ulanishlarni tekshirish» hisobot qaytardi")
+
+        # 5) CRM: lid kartochkasi, keyingi qadam, izoh, ko'rsatuv, topshiriq, tahlil
+        async with session_scope() as s:
+            prop = (await s.execute(select(Property).where(Property.status == "published"))).unique().scalars().first()
+            lead = Lead(phone="+998977776655", name="Web mijoz", source="site", property_id=prop.id)
+            s.add(lead)
+        page = (await boss.get(f"/admin/leads/{lead.id}")).text
+        assert "Keyingi qadam belgilanmagan" in page and "Web mijoz" in page
+        tok = csrf_of(page)
+        for url, data in [
+            (f"/admin/leads/{lead.id}/next", {"text": "Qayta qo'ng'iroq", "at": "2030-01-05T10:30"}),
+            (f"/admin/leads/{lead.id}/event", {"text": "Byudjeti 70 ming", "type": "call"}),
+            (f"/admin/leads/{lead.id}/viewing", {"property_id": str(prop.id), "at": "2030-01-06T15:00"}),
+            (f"/admin/leads/{lead.id}", {"stage": "negotiation", "budget": "70000", "agent_id": ""}),
+            ("/admin/tasks", {"title": "Hujjatlarni tekshirish", "due_at": "2030-01-07T12:00", "priority": "urgent",
+                              "lead_id": str(lead.id)}),
+        ]:
+            r = await boss.post(url, data={"csrf": tok, **data})
+            assert r.status_code == 303, (url, r.status_code, r.text[:300])
+        async with session_scope() as s:
+            lead = await s.get(Lead, lead.id)
+            task = (await s.execute(select(Task).where(Task.lead_id == lead.id))).unique().scalars().first()
+            views = (await s.execute(select(Viewing).where(Viewing.lead_id == lead.id))).scalars().all()
+        assert lead.next_action_at.hour == 5 and lead.next_action_at.minute == 30  # 10:30 Toshkent = 05:30 UTC
+        assert lead.stage == "negotiation" and lead.budget_usd == 70000 and lead.first_contact_at
+        assert task.priority == "urgent" and len(views) == 1
+        page = (await boss.get(f"/admin/leads/{lead.id}")).text
+        assert "Byudjeti 70 ming" in page and "Hujjatlarni tekshirish" in page and "Qayta qo&#39;ng&#39;iroq" in page
+        r = await mod.post(f"/admin/tasks/{task.id}", data={"csrf": csrf_of((await mod.get('/admin/tasks')).text), "status": "done"})
+        assert r.status_code == 403  # moderator boshqaning topshirig'ini yopolmaydi
+        r = await boss.post(f"/admin/tasks/{task.id}", data={"csrf": tok, "status": "done", "result": "Tayyor"})
+        assert r.status_code == 303
+        for url in ("/admin", "/admin/leads?f=overdue", "/admin/leads?sort=score&q=998", "/admin/tasks?v=all",
+                    "/admin/tasks?v=overdue", "/admin/analytics", "/admin/analytics?p=90d", "/admin/analytics?p=prev"):
+            r = await boss.get(url)
+            assert r.status_code == 200, (url, r.status_code)
+        assert "KPI reytingi" in (await boss.get("/admin/analytics")).text
+        print("✓ CRM panel: lid kartochkasi, keyingi qadam, izoh, ko'rsatuv, topshiriq, dashboard va tahlil ishlaydi")
 
     async with session_scope() as s:
         await s.execute(delete(Agent).where(Agent.login.in_(["t_boss", "t_mod", "t_new"])))

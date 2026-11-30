@@ -130,6 +130,7 @@ class Agent(TimestampMixin, Base):
     target_leads: Mapped[int] = mapped_column(Integer, default=0)
     target_viewings: Mapped[int] = mapped_column(Integer, default=0)
     target_deals: Mapped[int] = mapped_column(Integer, default=0)
+    target_listings: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # yangi obyekt jalb qilish
     commission_percent: Mapped[float] = mapped_column(Float, default=0)
 
     last_assigned_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
@@ -288,6 +289,12 @@ class Lead(TimestampMixin, Base):
     first_contact_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # javob tezligi KPI
     closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
+    budget_usd: Mapped[int | None] = mapped_column(Integer)          # mijoz byudjeti (saralash va moslash uchun)
+    lost_reason: Mapped[str | None] = mapped_column(String(32))      # rad sababi (tahlil uchun)
+    next_action: Mapped[str | None] = mapped_column(String(160))     # keyingi qadam: "ertaga qo'ng'iroq", ...
+    next_action_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
+    next_action_reminded: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
     __table_args__ = (Index("ix_lead_agent_created", "agent_id", "created_at"),)
 
 
@@ -310,10 +317,41 @@ class Viewing(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"), index=True)
     property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"))
+    property: Mapped[Property] = relationship(lazy="joined")
     agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), index=True)
     scheduled_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    feedback: Mapped[str | None] = mapped_column(Text)  # mijozning ko'rsatuvdan keyingi fikri
     status: Mapped[str] = mapped_column(String(12), default="planned")  # planned|done|cancelled|no_show
     reminded: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Task(TimestampMixin, Base):
+    """Topshiriq: rahbar xodimga beradi (muddat, ustuvorlik), bot eslatadi, KPI intizomni hisoblaydi."""
+    __tablename__ = "tasks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), index=True)
+    assignee: Mapped[Agent | None] = relationship(foreign_keys=[assignee_id], lazy="joined")
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"))
+    created_by: Mapped[Agent | None] = relationship(foreign_keys=[created_by_id], lazy="joined")
+    lead_id: Mapped[int | None] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"), index=True)
+    property_id: Mapped[int | None] = mapped_column(ForeignKey("properties.id", ondelete="SET NULL"))
+    due_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), index=True)
+    priority: Mapped[str] = mapped_column(String(8), default="normal")   # low | normal | high | urgent
+    status: Mapped[str] = mapped_column(String(12), default="open", index=True)  # open | in_progress | done | cancelled
+    result: Mapped[str | None] = mapped_column(Text)                     # bajarilganda izoh
+    done_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    reminded: Mapped[bool] = mapped_column(Boolean, default=False)       # muddatdan oldin eslatildi
+    overdue_notified: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    @property
+    def is_open(self) -> bool:
+        return self.status in ("open", "in_progress")
+
+    def is_overdue(self, now: datetime) -> bool:
+        return self.is_open and self.due_at is not None and self.due_at < now
 
 
 class Favorite(Base):
