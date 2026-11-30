@@ -103,8 +103,15 @@ class MediaStatus(str, enum.Enum):
 
 # ---------- Jadvallar ----------
 
+class Role(str, enum.Enum):
+    director = "director"    # rahbar: hamma narsa + topshiriq beradi, barcha KPI
+    admin = "admin"          # admin panel to'liq, sozlamalar, xodimlar
+    moderator = "moderator"  # e'lon va lidlarni tekshiradi, sozlamalarga kira olmaydi
+    agent = "agent"          # rieltor: e'lon qo'shadi, lidlar bilan ishlaydi
+
+
 class Agent(TimestampMixin, Base):
-    """Rieltor xodimi. is_admin=True -> admin panel va moderatsiya huquqi."""
+    """Agentlik xodimi. Huquqlar `role` bo'yicha; is_admin = rahbar/admin/moderator (moderatsiya huquqi)."""
     __tablename__ = "agents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -113,6 +120,9 @@ class Agent(TimestampMixin, Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    role: Mapped[str] = mapped_column(String(16), default=Role.agent.value, server_default=Role.agent.value)
+    # Taklif havolasi: xodim t.me/bot?start=staff_<kod> ni bossa, Telegram ID o'zi biriktiriladi
+    invite_code: Mapped[str | None] = mapped_column(String(32), unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(255))  # admin panelga kirish
     login: Mapped[str | None] = mapped_column(String(64), unique=True)
 
@@ -124,6 +134,24 @@ class Agent(TimestampMixin, Base):
 
     last_assigned_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     districts: Mapped[list | None] = mapped_column(JSONType)  # tuman bo'yicha taqsimlash uchun
+
+    def set_role(self, role: str) -> None:
+        self.role = role if role in Role.__members__ else Role.agent.value
+        self.is_admin = self.role != Role.agent.value
+
+    @property
+    def can_panel(self) -> bool:
+        """Admin panelga kira oladi (rahbar, admin, moderator)."""
+        return self.role in ("director", "admin", "moderator") or self.is_admin
+
+    @property
+    def can_manage(self) -> bool:
+        """Sozlamalar, xodimlar, API kalitlari (rahbar va admin)."""
+        return self.role in ("director", "admin")
+
+    @property
+    def is_director(self) -> bool:
+        return self.role == "director"
 
 
 class User(TimestampMixin, Base):

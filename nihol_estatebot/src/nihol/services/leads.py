@@ -67,7 +67,7 @@ async def create_lead(
     await s.commit()
 
     text = _lead_text(lead, prop, agent)
-    await notify(text, chat_id=None, lead_id=lead.id)  # admin guruh
+    await notify(text, chat_id=None, lead_id=lead.id, to="leads")  # lidlar guruhi
     if agent and agent.tg_id:
         await notify(text, chat_id=agent.tg_id, lead_id=lead.id, buttons="lead")
     return lead

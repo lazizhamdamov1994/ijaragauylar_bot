@@ -14,6 +14,7 @@ from aiogram.methods import (
     AnswerCallbackQuery,
     EditMessageReplyMarkup,
     EditMessageText,
+    GetChatMember,
     GetFile,
     GetMe,
     SendMediaGroup,
@@ -21,7 +22,7 @@ from aiogram.methods import (
     SendPhoto,
     SetMyCommands,
 )
-from aiogram.types import Chat, File, Message, PhotoSize, Update
+from aiogram.types import Chat, ChatMemberMember, File, Message, PhotoSize, Update
 from aiogram.types import User as TgUser
 from PIL import Image
 from sqlalchemy import func, select
@@ -29,6 +30,7 @@ from sqlalchemy import func, select
 from nihol.bot.common import ContextMiddleware
 from nihol.bot.handlers import agent as agent_h
 from nihol.bot.handlers import client as client_h
+from nihol.bot.handlers import setup as setup_h
 from nihol.bot.storage import KVStorage
 from nihol.cache import Q_MEDIA, Q_NOTIFY, kv_delete_prefix, queue_sizes
 from nihol.db import engine, session_scope
@@ -68,6 +70,8 @@ class FakeSession(BaseSession):
             return File(file_id=method.file_id, file_unique_id="u", file_path=f"photos/{method.file_id}.jpg")
         if isinstance(method, (AnswerCallbackQuery, SetMyCommands)):
             return True
+        if isinstance(method, GetChatMember):
+            return ChatMemberMember(user=TgUser(id=42, is_bot=True, first_name="Nihol"))
         raise AssertionError(f"kutilmagan so'rov: {type(method).__name__}")
 
     async def stream_content(self, url, headers=None, timeout=30, chunk_size=65536, raise_for_status=True):
@@ -104,6 +108,7 @@ def texts(chat_id):
 async def main():
     AGENT, ADMIN, CLIENT, ADMIN_CHAT = 5001, 5002, 5003, -100777
     now = datetime.now(ZoneInfo("Asia/Tashkent"))
+    await st.save({"moderation_chat_id": "", "leads_chat_id": ""})
     await st.save({"bot_token": "123:TEST", "admin_chat_id": str(ADMIN_CHAT), "channel_id": "@nihol_test",
                    "bot_username": "nihol_estatebot", "require_moderation": "on", "lead_assign_mode": "owner",
                    "post_times": f"{now:%H:%M}", "posts_per_slot": "50", "channel_autopost": "on"})
@@ -111,7 +116,7 @@ async def main():
 
     from nihol.models import User as DbUser
     async with session_scope() as s:  # oldingi sinov qoldiqlarini tozalash
-        await s.execute(delete(Agent).where(Agent.tg_id.in_([AGENT, ADMIN])))
+        await s.execute(delete(Agent).where(Agent.tg_id.in_([AGENT, ADMIN, 5010])))
         await s.execute(delete(DbUser).where(DbUser.tg_id.in_([AGENT, ADMIN, CLIENT])))
     async with session_scope() as s:
         await s.execute(delete(Job))
@@ -124,6 +129,7 @@ async def main():
     worker._bot, worker._bot_token = bot, "123:TEST"
     dp = Dispatcher(storage=KVStorage())
     dp.update.outer_middleware(ContextMiddleware())
+    dp.include_router(setup_h.router)
     dp.include_router(agent_h.router)
     dp.include_router(client_h.router)
     feed = lambda u: dp.feed_update(bot, u)  # noqa: E731
@@ -220,6 +226,49 @@ async def main():
     assert any("Lidlar" in t for t in texts(AGENT))
     await worker.house_once()
     print("✓ agent KPI xabari, worker uy ishlari xatosiz")
+
+    # 9) Xodim taklif havolasi: Telegram ID o'zi biriktiriladi
+    NEWBIE = 5010
+    async with session_scope() as s:
+        await s.execute(delete(Agent).where(Agent.full_name == "Yangi moderator"))
+        newbie = Agent(full_name="Yangi moderator", invite_code="TESTCODE123")
+        newbie.set_role("moderator")
+        s.add(newbie)
+    await feed(msg_update(NEWBIE, "/start staff_TESTCODE123"))
+    async with session_scope() as s:
+        nb = (await s.execute(select(Agent).where(Agent.full_name == "Yangi moderator"))).scalars().first()
+    assert nb.tg_id == NEWBIE and nb.invite_code is None and nb.is_admin, nb.__dict__
+    assert any("Xush kelibsiz" in t and "Moderator" in t for t in texts(NEWBIE)), texts(NEWBIE)
+    await feed(msg_update(CLIENT, "/start staff_TESTCODE123"))  # ikkinchi marta ishlamasligi kerak
+    assert any("eskirgan" in t for t in texts(CLIENT))
+    print("✓ xodim taklif havolasi: moderator botga ulandi, havola bir martalik")
+
+    # 10) Bot guruhga qo'shildi -> rahbarga tugmalar -> moderatsiya guruhi sifatida ulanadi
+    MOD_CHAT = -100555
+    async with session_scope() as s:
+        boss = (await s.execute(select(Agent).where(Agent.tg_id == ADMIN))).scalars().first()
+        boss.set_role("director")
+    while (await queue_sizes()).get(Q_NOTIFY):
+        await worker.notify_once()
+    await feed(Update(update_id=next(ids), my_chat_member={
+        "chat": {"id": MOD_CHAT, "type": "supergroup", "title": "Moderatorlar"}, "from": user(ADMIN),
+        "date": int(datetime.now().timestamp()),
+        "old_chat_member": {"status": "left", "user": {"id": 42, "is_bot": True, "first_name": "Nihol"}},
+        "new_chat_member": {"status": "member", "user": {"id": 42, "is_bot": True, "first_name": "Nihol"}}}))
+    await worker.notify_once()
+    added = [m for m in SENT if isinstance(m, SendMessage) and "qo'shildi" in (m.text or "")]
+    assert added and str(added[-1].chat_id) == str(ADMIN_CHAT) and "Moderatsiya" in str(added[-1].reply_markup), added
+    await feed(cb_update(AGENT, f"cs:1:{MOD_CHAT}"))  # oddiy agent ulay olmaydi
+    assert not await st.cfg("moderation_chat_id")
+    await feed(cb_update(ADMIN, f"cs:1:{MOD_CHAT}"))
+    assert str(await st.cfg("moderation_chat_id")) == str(MOD_CHAT), await st.cfg("moderation_chat_id")
+    from nihol.cache import notify as q_notify
+    await q_notify("Moderatsiya: test", to="moderation")
+    await q_notify("Lid: test", to="leads")  # lidlar guruhi sozlanmagan -> admin guruhiga
+    await worker.notify_once()
+    await worker.notify_once()
+    assert any("Moderatsiya: test" in t for t in texts(MOD_CHAT)) and any("Lid: test" in t for t in texts(ADMIN_CHAT))
+    print("✓ guruh ulash: bot qo'shilganda tugmalar keldi, faqat rahbar uladi, xabarlar to'g'ri guruhga ketdi")
     print(f"\nJami Telegram so'rovlari: {len(SENT)}")
     await engine.dispose()
 

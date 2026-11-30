@@ -40,6 +40,7 @@ from nihol.cache import (
 from nihol.config import get_env
 from nihol.db import session_scope
 from nihol.models import (
+    Agent,
     ChannelPost,
     Lead,
     Property,
@@ -50,7 +51,7 @@ from nihol.models import (
 )
 from nihol.services import catalog
 from nihol.services.media import delete_files, disk_usage_percent, process_image, process_video, sha256
-from nihol.services.settings import cfg, load_all
+from nihol.services.settings import DEF_BY_KEY, cfg, load_all
 
 log = logging.getLogger("nihol.worker")
 TZ = ZoneInfo(get_env().timezone)
@@ -135,25 +136,44 @@ def _buttons(kind: str | None, lead_id: int | None):
     return None
 
 
+async def resolve_targets(msg: dict) -> list[int | str]:
+    """Xabar kimga ketadi: aniq chat_id, yoki `to` bo'yicha guruh (moderation/leads/reports/admin).
+
+    Guruh sozlanmagan bo'lsa admin guruhiga; u ham bo'lmasa — rahbar va adminlarga shaxsan (Telegram ID bo'yicha).
+    """
+    if msg.get("chat_id"):
+        return [msg["chat_id"]]
+    to = msg.get("to") or "admin"
+    chat = await cfg(f"{to}_chat_id") if f"{to}_chat_id" in DEF_BY_KEY else None
+    chat = chat or await cfg("admin_chat_id")
+    if chat:
+        return [chat]
+    async with session_scope() as s:
+        rows = (await s.execute(select(Agent.tg_id).where(
+            Agent.is_active.is_(True), Agent.tg_id.is_not(None), Agent.role.in_(("director", "admin"))))).all()
+    return [r[0] for r in rows]
+
+
 async def notify_once() -> None:
     msg = await dequeue(Q_NOTIFY, timeout=10)
     if not msg:
         return
     bot = await get_bot()
-    chat_id = msg.get("chat_id") or await cfg("admin_chat_id")
-    if not bot or not chat_id:
+    if not bot:
         return
-    try:
-        await bot.send_message(chat_id, msg["text"], reply_markup=_buttons(msg.get("buttons"), msg.get("lead_id")))
-    except TelegramRetryAfter as e:  # Telegram limiti: kutib, navbatga qaytaramiz
-        await asyncio.sleep(e.retry_after)
-        await retry_later(Q_NOTIFY, msg, 0)
-    except TelegramForbiddenError:
-        async with session_scope() as s:
-            await s.execute(update(User).where(User.tg_id == int(chat_id)).values(is_blocked=True))
-    except TelegramBadRequest as e:
-        log.warning("notify %s: %s", chat_id, e)
-    await asyncio.sleep(0.05)  # ~20 xabar/soniya — Telegram limitidan past
+    kb = ikb(msg["kb"]) if msg.get("kb") else _buttons(msg.get("buttons"), msg.get("lead_id"))
+    for chat_id in await resolve_targets(msg):
+        try:
+            await bot.send_message(chat_id, msg["text"], reply_markup=kb)
+        except TelegramRetryAfter as e:  # Telegram limiti: kutib, shu chatga qayta yuboramiz
+            await asyncio.sleep(e.retry_after)
+            await retry_later(Q_NOTIFY, {**msg, "chat_id": chat_id}, 0)
+        except TelegramForbiddenError:
+            async with session_scope() as s:
+                await s.execute(update(User).where(User.tg_id == int(chat_id)).values(is_blocked=True))
+        except (TelegramBadRequest, ValueError) as e:
+            log.warning("notify %s: %s", chat_id, e)
+        await asyncio.sleep(0.05)  # ~20 xabar/soniya — Telegram limitidan past
 
 
 # ---------- Kanal jadvali ----------
@@ -245,7 +265,7 @@ async def house_once() -> None:
             if await once(f"sla:{lead.id}", 86400 * 3):
                 who = escape(lead.agent.full_name) if lead.agent else "biriktirilmagan"
                 await notify(f"⏰ Lid #{lead.id} ga {st['lead_sla_minutes']} daqiqadan beri javob berilmadi.\n"
-                             f"📞 {lead.phone} · Agent: {who}", lead_id=lead.id)
+                             f"📞 {lead.phone} · Agent: {who}", lead_id=lead.id, to="leads")
 
         # 2) Ko'rsatuv eslatmalari (agent va mijozga)
         soon = (await s.execute(select(Viewing).where(

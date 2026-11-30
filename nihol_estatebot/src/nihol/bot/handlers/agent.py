@@ -247,7 +247,7 @@ async def add_save(cb: CallbackQuery, state: FSMContext, session: AsyncSession, 
     if moderate:
         from nihol.cache import notify
         await notify(f"🆕 Moderatsiya: <b>#{p.id}</b> {escape(p.title)}, {catalog.money(p.price_usd)} $\n"
-                     f"Agent: {escape(agent.full_name)}", chat_id=None, buttons=f"mod:{p.id}")
+                     f"Agent: {escape(agent.full_name)}", chat_id=None, buttons=f"mod:{p.id}", to="moderation")
     await cb.answer()
 
 

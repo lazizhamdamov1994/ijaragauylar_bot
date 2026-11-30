@@ -16,7 +16,7 @@ from aiogram.enums import ParseMode
 from aiogram.types import BotCommand
 
 from nihol.bot.common import ContextMiddleware
-from nihol.bot.handlers import agent, client
+from nihol.bot.handlers import agent, client, setup
 from nihol.bot.storage import KVStorage
 from nihol.cache import heartbeat, signal_value
 from nihol.db import engine
@@ -53,6 +53,7 @@ async def main() -> None:
     bot = Bot(token, default=DefaultBotProperties(parse_mode=ParseMode.HTML, link_preview_is_disabled=True))
     dp = Dispatcher(storage=KVStorage())
     dp.update.outer_middleware(ContextMiddleware())
+    dp.include_router(setup.router)   # xodim taklifi, guruh/kanal ulash
     dp.include_router(agent.router)   # agent holatlari birinchi tekshiriladi
     dp.include_router(client.router)
 

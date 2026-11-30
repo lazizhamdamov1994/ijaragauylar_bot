@@ -42,11 +42,23 @@ TASHKENT_DISTRICTS = [
 DEFS: list[Def] = [
     # --- Ulanishlar ---
     Def("bot_token", "Ulanishlar", "Telegram bot token", secret=True,
-        help="@BotFather dan olinadi. O'zgartirilsa bot avtomatik qayta ishga tushadi.", restart="bot"),
-    Def("bot_username", "Ulanishlar", "Bot username (@siz)", help="Masalan: nihol_estatebot"),
-    Def("channel_id", "Ulanishlar", "E'lonlar kanali", help="@kanal_nomi yoki -100... ID. Bot kanalda admin bo'lishi shart."),
-    Def("admin_chat_id", "Ulanishlar", "Admin guruh / chat ID",
-        help="Yangi lidlar, moderatsiya va ogohlantirishlar shu yerga keladi."),
+        help="@BotFather dan olinadi. O'zgartirilsa bot avtomatik qayta ishga tushadi. "
+             "Saqlagach «🔌 Ulanishlarni tekshirish» tugmasini bosing.", restart="bot"),
+    Def("bot_username", "Ulanishlar", "Bot username",
+        help="Masalan: nihola_estatebot. Bo'sh qolsa tekshirish paytida o'zi to'ldiriladi."),
+    Def("channel_id", "Ulanishlar", "Sotuv kanali",
+        help="@kanal_nomi yoki -100... ID. Bot kanalda admin bo'lishi shart. Eng oson: botni kanalga admin qiling — "
+             "bot o'zi ID'ni yuborib «ulash» tugmasini beradi."),
+    Def("channel_rent_id", "Ulanishlar", "Ijara kanali",
+        help="Ijaradagi uylar shu kanalga chiqadi. Bo'sh bo'lsa — sotuv kanaliga."),
+    Def("admin_chat_id", "Ulanishlar", "Admin guruhi",
+        help="Umumiy ogohlantirishlar (disk, server, xatolar). Bo'sh bo'lsa — rahbar va adminlarga shaxsan."),
+    Def("moderation_chat_id", "Ulanishlar", "Moderatsiya guruhi",
+        help="Agent qo'shgan e'lonlar tasdiqlash uchun shu yerga keladi. Bo'sh bo'lsa — admin guruhiga."),
+    Def("leads_chat_id", "Ulanishlar", "Lidlar guruhi",
+        help="Yangi mijoz murojaatlari va javob muddati (SLA) ogohlantirishlari. Bo'sh bo'lsa — admin guruhiga."),
+    Def("reports_chat_id", "Ulanishlar", "Hisobot guruhi (rahbar)",
+        help="Kunlik va haftalik KPI hisobotlari. Bo'sh bo'lsa — admin guruhiga."),
 
     # --- Kompaniya / sayt ---
     Def("site_name", "Sayt", "Kompaniya nomi", default="Nihol Estate"),

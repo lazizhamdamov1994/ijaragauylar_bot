@@ -30,8 +30,10 @@ async def create_admin(login: str, name: str) -> None:
     if len(pw) < 8:
         sys.exit("Parol kamida 8 belgi bo'lsin")
     async with session_scope() as s:
-        s.add(Agent(full_name=name, login=login, password_hash=hash_password(pw), is_admin=True))
-    print(f"Admin yaratildi: {login}")
+        a = Agent(full_name=name, login=login, password_hash=hash_password(pw))
+        a.set_role("director")
+        s.add(a)
+    print(f"Admin (rahbar) yaratildi: {login}")
 
 
 async def ensure_admin() -> None:
@@ -51,8 +53,10 @@ async def ensure_admin() -> None:
             break
         print("Parollar mos emas yoki juda qisqa, qayta kiriting.")
     async with session_scope() as s:
-        s.add(Agent(full_name=name, login=login, password_hash=hash_password(pw), is_admin=True))
-    print(f"✓ Admin yaratildi: {login}")
+        a = Agent(full_name=name, login=login, password_hash=hash_password(pw))
+        a.set_role("director")
+        s.add(a)
+    print(f"✓ Admin (rahbar) yaratildi: {login}")
 
 
 def backup() -> None:

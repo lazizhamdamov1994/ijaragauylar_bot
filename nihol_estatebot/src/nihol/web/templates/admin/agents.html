@@ -1,35 +1,70 @@
 {% extends "admin/base.html" %}
-{% block title %}Agentlar{% endblock %}
+{% block title %}Xodimlar{% endblock %}
 {% block content %}
-<h1>Agentlar va KPI rejalari</h1>
-<p class="muted">Telegram ID — agent botda e'lon qo'shishi va lidlarni olishi uchun. ID'ni @userinfobot orqali bilish mumkin.</p>
+<h1>Xodimlar, rollar va KPI rejalari</h1>
+<div class="card help">
+  <b>Xodimni botga ulash.</b> Xodimni qo'shing — unga <b>taklif havolasi</b> chiqadi. Havolani xodimga yuboring:
+  u bosib botni ochsa, Telegram ID o'zi biriktiriladi. ID'ni qo'lda yozish ham mumkin (@userinfobot).
+  <ul class="roles">
+    {% for k, v in ROLE_LABELS.items() %}<li><b>{{ v }}</b> — {{ ROLE_HELP[k] }}</li>{% endfor %}
+  </ul>
+</div>
 
 {% macro agent_form(a=None) %}
 <form method="post" action="/admin/agents" class="card form-grid">
   <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
   {% if a %}<input type="hidden" name="id" value="{{ a.id }}">{% endif %}
   <label>F.I.Sh<input name="full_name" value="{{ a.full_name if a else '' }}" required></label>
+  <label>Lavozim (rol)
+    <select name="role" {% if a and a.id == me.id %}disabled title="O'z rolingizni o'zgartira olmaysiz"{% endif %}>
+      {% for k, v in ROLE_LABELS.items() %}
+        {% if k != 'director' or me.is_director or (a and a.role == 'director') %}
+        <option value="{{ k }}" {% if (a and a.role == k) or (not a and k == 'agent') %}selected{% endif %}>{{ v }}</option>
+        {% endif %}
+      {% endfor %}
+    </select></label>
   <label>Telefon<input name="phone" value="{{ a.phone or '' if a else '' }}"></label>
-  <label>Telegram ID<input name="tg_id" value="{{ a.tg_id or '' if a else '' }}" inputmode="numeric"></label>
+  <label>Telegram ID<input name="tg_id" value="{{ a.tg_id or '' if a else '' }}" inputmode="numeric" placeholder="havola orqali o'zi to'ladi"></label>
   <label>Reja: lidlar/oy<input name="target_leads" value="{{ a.target_leads if a else 0 }}" inputmode="numeric"></label>
   <label>Reja: ko'rsatuv/oy<input name="target_viewings" value="{{ a.target_viewings if a else 0 }}" inputmode="numeric"></label>
   <label>Reja: bitim/oy<input name="target_deals" value="{{ a.target_deals if a else 0 }}" inputmode="numeric"></label>
   <label>Komissiya, %<input name="commission_percent" value="{{ a.commission_percent if a else 0 }}"></label>
-  <label>Admin login<input name="login" value="{{ a.login or '' if a else '' }}" autocomplete="off"></label>
+  <label>Panel login<input name="login" value="{{ a.login or '' if a else '' }}" autocomplete="off" placeholder="rahbar/admin/moderator uchun"></label>
   <label>Yangi parol<input name="password" type="password" autocomplete="new-password" placeholder="o'zgartirmaslik uchun bo'sh"></label>
   <label class="chk"><input type="checkbox" name="is_active" {% if not a or a.is_active %}checked{% endif %}> Faol</label>
-  <label class="chk"><input type="checkbox" name="is_admin" {% if a and a.is_admin %}checked{% endif %}> Admin huquqi</label>
-  <button class="btn">{{ 'Saqlash' if a else '+ Agent qo\'shish' }}</button>
+  <button class="btn">{{ 'Saqlash' if a else '+ Xodim qo\'shish' }}</button>
 </form>
 {% endmacro %}
 
 {% for a in items %}
-<details class="agent" {% if loop.first %}open{% endif %}>
-  <summary><b>{{ a.full_name }}</b> {% if a.is_admin %}<span class="tag">admin</span>{% endif %}{% if not a.is_active %}<span class="tag tag--off">nofaol</span>{% endif %}
-    <span class="muted">{{ a.phone or '' }}</span></summary>
+<details class="agent" id="a{{ a.id }}" {% if loop.first %}open{% endif %}>
+  <summary>
+    <b>{{ a.full_name }}</b>
+    <span class="tag tag--{{ a.role }}">{{ ROLE_LABELS.get(a.role, a.role) }}</span>
+    {% if not a.is_active %}<span class="tag tag--off">nofaol</span>{% endif %}
+    {% if a.tg_id %}<span class="tag tag--ok">✓ botga ulangan</span>{% else %}<span class="tag tag--warn">botga ulanmagan</span>{% endif %}
+    <span class="muted">{{ a.phone or '' }}</span>
+  </summary>
+  {% if a.invite_code %}
+  <div class="invite">
+    <span>🔗 Taklif havolasi:</span>
+    {% if bot_username %}
+      <input readonly value="https://t.me/{{ bot_username }}?start=staff_{{ a.invite_code }}" onclick="this.select()">
+      <button type="button" class="btn btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value);this.textContent='Nusxalandi ✓'">Nusxalash</button>
+    {% else %}
+      <span class="muted">Avval Sozlamalarda bot tokenini kiriting va «Ulanishlarni tekshirish» ni bosing.</span>
+    {% endif %}
+  </div>
+  {% elif a.tg_id %}
+  <form method="post" action="/admin/agents/{{ a.id }}/invite" class="invite">
+    <input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
+    <span class="muted">Telegram akkauntini almashtirish kerakmi?</span>
+    <button class="btn btn--sm btn--ghost">Yangi taklif havolasi</button>
+  </form>
+  {% endif %}
   {{ agent_form(a) }}
 </details>
 {% endfor %}
-<h2>Yangi agent</h2>
+<h2>Yangi xodim</h2>
 {{ agent_form() }}
 {% endblock %}
