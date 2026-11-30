@@ -90,6 +90,8 @@ def create_app() -> FastAPI:
     app.mount("/media", StaticFiles(directory=env.media_root), name="media")
 
     from nihol.web import admin, admin_crm, site
+    from nihol.web.api import api
+    app.mount("/api", api)  # REST API — o'z hujjati bilan: /api/docs
     app.include_router(site.router)
     app.include_router(admin_crm.router)
     app.include_router(admin.router)

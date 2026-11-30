@@ -91,6 +91,7 @@ class LeadSource(str, enum.Enum):
     site = "site"
     channel = "channel"
     phone = "phone"
+    api = "api"
     other = "other"
 
 
@@ -380,6 +381,7 @@ class ChannelPost(Base):
     chat_id: Mapped[str] = mapped_column(String(64))
     message_id: Mapped[int] = mapped_column(BigInteger)
     kind: Mapped[str] = mapped_column(String(8))  # new | repost
+    mode: Mapped[str] = mapped_column(String(8), default="caption", server_default="caption")  # caption | text (albomdan keyin)
     slot: Mapped[str] = mapped_column(String(16))  # "2026-11-30 09:00" — bitta slot ikki marta ishlamasligi uchun
     posted_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
@@ -394,6 +396,38 @@ class Setting(Base):
     value: Mapped[str] = mapped_column(Text)  # JSON matn yoki shifrlangan matn
     is_secret: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now(), onupdate=func.now())
+
+
+class ApiKey(Base):
+    """Tashqi tizimlar uchun API kaliti. Kalitning o'zi saqlanmaydi — faqat SHA-256 xeshi va prefiksi."""
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    prefix: Mapped[str] = mapped_column(String(16), unique=True)
+    key_hash: Mapped[str] = mapped_column(String(64))
+    scopes: Mapped[list] = mapped_column(JSONType)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    requests_count: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class Webhook(Base):
+    """Hodisa yuz berganda tashqi URL ga imzolangan POST (X-Nihol-Signature: sha256=HMAC)."""
+    __tablename__ = "webhooks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(String(500))
+    secret: Mapped[str] = mapped_column(String(64))
+    events: Mapped[list] = mapped_column(JSONType)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_status: Mapped[int | None] = mapped_column(Integer)
+    last_error: Mapped[str | None] = mapped_column(String(255))
+    last_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    fail_count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
 
 class KV(Base):

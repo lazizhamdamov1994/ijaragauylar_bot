@@ -14,10 +14,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nihol.bot.common import B_ADD, B_CANCEL, B_KPI, B_LEADS, B_MINE, B_TASKS, cancel_kb, ikb, lead_rows, main_menu
-from nihol.cache import Q_MEDIA, bump_catalog, enqueue
+from nihol.cache import Q_CHANNEL, Q_MEDIA, bump_catalog, enqueue
 from nihol.config import get_env
 from nihol.models import Agent, Lead, Property, PropertyMedia, PropertyStatus, Task
-from nihol.services import catalog, kpi
+from nihol.services import catalog, integrations, kpi
 from nihol.services.leads import STAGE_LABELS, lead_score, month_bounds, set_next_action, set_stage
 from nihol.services.settings import cfg
 from nihol.services.tasks import STATUS_LABELS as TASK_STATUS
@@ -303,6 +303,7 @@ async def add_save(cb: CallbackQuery, state: FSMContext, session: AsyncSession, 
     for m in p.media:
         await enqueue(Q_MEDIA, {"media_id": m.id})
     await bump_catalog()
+    await integrations.property_event(p, None)
     await cb.message.answer(
         f"✅ E'lon #{p.id} saqlandi. Rasmlar qayta ishlanmoqda (watermark, siqish)."
         + ("\n⏳ Admin tasdiqlagach saytda va kanalda chiqadi." if moderate else "\n🌐 Saytda chiqdi, kanalga navbat bo'yicha joylanadi."),
@@ -352,13 +353,16 @@ async def prop_status(cb: CallbackQuery, session: AsyncSession, agent: Agent):
     if p.status == "moderation" and not agent.is_admin:
         return await cb.answer("E'lon hali tasdiqlanmagan", show_alert=True)
     now = datetime.now(UTC)
-    p.status = status
+    old, p.status = p.status, status
     if status == "published" and not p.published_at:
         p.published_at = now
     if status == "sold":
         p.sold_at = now
     await session.commit()
     await bump_catalog()
+    await integrations.property_event(p, old)
+    if status == "sold":
+        await enqueue(Q_CHANNEL, {"property_id": p.id, "action": "sold"})
     await cb.answer(f"Holat: {catalog.status_label(p)}", show_alert=True)
 
 
@@ -372,12 +376,14 @@ async def moderate(cb: CallbackQuery, session: AsyncSession, agent: Agent):
     p = await session.get(Property, int(pid))
     if not p or p.status != "moderation":
         return await cb.answer("Allaqachon ko'rib chiqilgan")
+    old = p.status
     if action == "ok":
         p.status, p.published_at = "published", datetime.now(UTC)
     else:
         p.status = "draft"
     await session.commit()
     await bump_catalog()
+    await integrations.property_event(p, old)
     verdict = "✅ Tasdiqlandi" if action == "ok" else "↩️ Qaytarildi"
     await cb.message.edit_text(f"{cb.message.html_text}\n\n<b>{verdict}</b> — {escape(agent.full_name)}")
     if p.agent and p.agent.tg_id and p.agent_id != agent.id:

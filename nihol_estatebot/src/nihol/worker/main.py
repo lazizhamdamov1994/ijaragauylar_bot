@@ -17,16 +17,21 @@ from html import escape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import httpx
+import orjson
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
+from aiogram.types import FSInputFile, InputMediaPhoto, InputMediaVideo
 from sqlalchemy import and_, select, update
 
 from nihol.bot.common import ikb, lead_rows, photo_input, remember_ids
 from nihol.cache import (
+    Q_CHANNEL,
     Q_MEDIA,
     Q_NOTIFY,
+    Q_WEBHOOK,
     bump_catalog,
     dequeue,
     heartbeat,
@@ -49,9 +54,10 @@ from nihol.models import (
     Task,
     User,
     Viewing,
+    Webhook,
 )
-from nihol.services import catalog, kpi
-from nihol.services.media import delete_files, disk_usage_percent, process_image, process_video, sha256
+from nihol.services import catalog, integrations, kpi, system
+from nihol.services.media import delete_files, disk_usage_percent, media_root, process_image, process_video, sha256
 from nihol.services.settings import DEF_BY_KEY, cfg, load_all
 from nihol.services.tasks import task_kb, task_text
 
@@ -219,17 +225,17 @@ async def post_slot(slot: str, st: dict) -> None:
             if not channel_for(st, p):  # bu bitim turi uchun kanal ulanmagan
                 continue
             try:
-                msg = await send_to_channel(bot, st, p, kind)
+                msg, mode = await send_to_channel(bot, st, p, kind)
             except TelegramRetryAfter as e:
                 await asyncio.sleep(e.retry_after)
-                msg = await send_to_channel(bot, st, p, kind)
+                msg, mode = await send_to_channel(bot, st, p, kind)
             except TelegramBadRequest as e:
                 log.error("kanalga post #%s: %s", p.id, e)
                 await notify(f"⚠️ Kanalga post chiqmadi (#{p.id}): {escape(str(e))[:200]}\n"
                              "Bot kanalda admin ekanini tekshiring.")
                 return
             s.add(ChannelPost(property_id=p.id, chat_id=str(channel_for(st, p)), message_id=msg.message_id,
-                              kind=kind, slot=slot))
+                              kind=kind, slot=slot, mode=mode))
             p.post_count += 1
             p.last_posted_at = datetime.now(UTC)
             await s.commit()
@@ -244,19 +250,101 @@ def channel_for(st: dict, p: Property) -> str | None:
     return st["channel_id"]
 
 
-async def send_to_channel(bot: Bot, st: dict, p: Property, kind: str):
+def channel_rows(st: dict, p: Property) -> list:
     base = get_env().base_url
-    text = catalog.caption(p, base)
+    rows = []
+    if st["bot_username"] and p.status != "sold":
+        rows.append([("📅 Ko'rishga yozilish", f"https://t.me/{st['bot_username']}?start=obj_{p.id}")])
+    second = [("🌐 Batafsil", f"{base}/uy/{p.id}")]
+    if p.lat and p.lng:
+        second.append(("📍 Xaritada", f"https://maps.google.com/?q={p.lat},{p.lng}"))
+    rows.append(second)
+    return rows
+
+
+async def send_to_channel(bot: Bot, st: dict, p: Property, kind: str) -> tuple:
+    """Bitta rasm bo'lsa — rasm + matn + tugmalar bitta postda.
+    Ko'p rasm/video bo'lsa — avval albom (10 tagacha, video ham), keyin tugmali matn alohida xabar."""
+    text = catalog.caption(p, get_env().base_url, with_link=False)
     if kind == "repost":
         text = ("🔁 <b>Hali ham ijaraga beriladi</b>\n" if p.deal == "rent" else "🔁 <b>Hali sotuvda</b>\n") + text
-    rows = []
-    if st["bot_username"]:
-        rows.append([("📅 Ko'rishga yozilish", f"https://t.me/{st['bot_username']}?start=obj_{p.id}")])
-    rows.append([("🌐 Batafsil va barcha rasmlar", f"{base}/uy/{p.id}")])
-    cover = p.cover
-    msg = await bot.send_photo(channel_for(st, p), photo_input(cover), caption=text, reply_markup=ikb(rows))
-    await remember_ids([cover], [msg])
-    return msg
+    chat = channel_for(st, p)
+    photos = [m for m in p.media if m.kind == "photo" and m.status == "ready"]
+    videos = [m for m in p.media if m.kind == "video" and m.status == "ready"]
+    items = (photos[:9] + videos[:1]) if videos else photos[:10]
+    if len(items) <= 1:
+        msg = await bot.send_photo(chat, photo_input(p.cover), caption=text, reply_markup=ikb(channel_rows(st, p)))
+        await remember_ids([p.cover], [msg])
+        return msg, "caption"
+    group = [InputMediaVideo(media=m.tg_file_id or FSInputFile(media_root() / f"{m.path}.mp4")) if m.kind == "video"
+             else InputMediaPhoto(media=photo_input(m)) for m in items]
+    msgs = await bot.send_media_group(chat, group)
+    await remember_ids(items, msgs)
+    for m, sent in zip(items, msgs, strict=False):  # video file_id ham eslab qolinadi
+        if m.kind == "video" and sent.video and not m.tg_file_id:
+            m.tg_file_id = sent.video.file_id
+    msg = await bot.send_message(chat, text, reply_markup=ikb(channel_rows(st, p)))
+    return msg, "text"
+
+
+async def channel_edit_once() -> None:
+    """Kanal postini tahrirlash: e'lon sotilganda/ijaraga berilganda "SOTILDI" belgisi, tugmalar olib tashlanadi."""
+    job = await dequeue(Q_CHANNEL, timeout=10)
+    if not job:
+        return
+    bot = await get_bot()
+    if not bot:
+        return
+    st = await load_all()
+    async with session_scope() as s:
+        p = await s.get(Property, job["property_id"])
+        posts = (await s.execute(select(ChannelPost).where(ChannelPost.property_id == job["property_id"]))).scalars().all()
+        if not p:
+            return
+        text = catalog.caption(p, get_env().base_url, with_link=False)
+        for post in posts:
+            try:
+                if post.mode == "text":
+                    await bot.edit_message_text(text, chat_id=post.chat_id, message_id=post.message_id,
+                                                reply_markup=ikb(channel_rows(st, p)))
+                else:
+                    await bot.edit_message_caption(chat_id=post.chat_id, message_id=post.message_id, caption=text,
+                                                   reply_markup=ikb(channel_rows(st, p)))
+            except TelegramRetryAfter as e:
+                await asyncio.sleep(e.retry_after)
+            except TelegramBadRequest as e:  # juda eski post yoki o'chirilgan — e'tibor bermaymiz
+                log.info("kanal posti #%s tahrirlanmadi: %s", post.message_id, e)
+            await asyncio.sleep(1)
+
+
+# ---------- Webhooklar ----------
+
+WEBHOOK_MAX_ATTEMPTS = 6
+
+
+async def webhook_once() -> None:
+    job = await dequeue(Q_WEBHOOK, timeout=10)
+    if not job:
+        return
+    attempts = int(job.get("_attempts", 0))
+    async with session_scope() as s:
+        hook = await s.get(Webhook, job["webhook_id"])
+        if not hook or not hook.is_active:
+            return
+        body = orjson.dumps({"event": job["event"], "ts": job["ts"], "data": job["data"]})
+        headers = {"Content-Type": "application/json", "X-Nihol-Event": job["event"],
+                   "X-Nihol-Signature": integrations.sign(hook.secret, body), "User-Agent": "NiholEstate-Webhook/1"}
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                r = await client.post(hook.url, content=body, headers=headers)
+            hook.last_status, hook.last_error = r.status_code, None if r.status_code < 300 else r.text[:250]
+            ok = r.status_code < 300
+        except httpx.HTTPError as e:
+            hook.last_status, hook.last_error, ok = None, str(e)[:250] or type(e).__name__, False
+        hook.last_sent_at = datetime.now(UTC)
+        hook.fail_count = 0 if ok else hook.fail_count + 1
+    if not ok and attempts + 1 < WEBHOOK_MAX_ATTEMPTS:
+        await retry_later(Q_WEBHOOK, job, delay=30 * 2 ** attempts)  # 30 s, 1, 2, 4, 8 daqiqa ...
 
 
 # ---------- CRM: topshiriqlar, keyingi qadam, kunlik hisobot ----------
@@ -374,11 +462,36 @@ async def house_once() -> None:
             log.info("lifecycle: %.1f MB bo'shatildi", freed / 1e6)
             await bump_catalog()
 
-    # 5) Disk
+    # 5) Disk, xotira, servislar, zaxira
     usage = disk_usage_percent()
     if usage >= st["disk_alert_percent"] and await once("diskalert", 6 * 3600):
         await notify(f"💾 Disk {usage}% to'ldi! Sotilgan e'lonlar medialarini saqlash muddatini qisqartiring "
                      "yoki diskni kengaytiring.")
+    mem = system.memory()
+    if mem and mem["percent"] >= st["ram_alert_percent"] and await once("ramalert", 6 * 3600):
+        await notify(f"🧠 Xotira (RAM) {mem['percent']}% band ({system.human(mem['used'])} / {system.human(mem['total'])}, "
+                     f"{mem['scope']}). Admin panel → Tizim holati bo'limini tekshiring.")
+    beats = await system.heartbeats()
+    for svc in ("bot", "web"):
+        silent = beats.get(svc)
+        if (silent is None or silent > st["service_down_minutes"] * 60) and await kv_get(f"seen:{svc}") \
+                and await once(f"downalert:{svc}", 6 * 3600):
+            await notify(f"🛑 «{svc}» servisi {st['service_down_minutes']} daqiqadan beri javob bermayapti. "
+                         "Server loglarini tekshiring (docker compose logs " + svc + ").")
+        if silent is not None:
+            await kv_set(f"seen:{svc}", "1", ttl=86400 * 30)  # servis bir marta ishlagan — keyin jimlik ogohlantiriladi
+
+    local_now = datetime.now(TZ)
+    if st["backup_daily"] and get_env().is_sqlite:
+        for t in st["backup_time"]:
+            at = datetime.combine(local_now.date(), datetime.strptime(t, "%H:%M").time(), TZ)
+            if at <= local_now < at + timedelta(hours=2) and await once(f"backup:{local_now:%Y-%m-%d}:{t}", 86400 * 2):
+                try:
+                    target = await asyncio.to_thread(system.make_backup)
+                    log.info("zaxira: %s", target.name)
+                except Exception as e:
+                    log.exception("zaxira xatosi")
+                    await notify(f"⚠️ Avtomatik zaxira nusxa olinmadi: {escape(str(e))[:200]}")
 
 
 async def main() -> None:
@@ -391,6 +504,8 @@ async def main() -> None:
         forever("channel", channel_once, 30),
         forever("house", house_once, 60),
         forever("crm", crm_once, 60),
+        forever("webhook", webhook_once, 0),
+        forever("channel_edit", channel_edit_once, 0),
     )
 
 

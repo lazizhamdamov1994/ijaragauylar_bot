@@ -1,6 +1,7 @@
 """Admin panel: kirish, e'lonlar, xodimlar, sozlamalar. CRM (dashboard, lidlar, topshiriqlar, tahlil) — admin_crm.py."""
 from __future__ import annotations
 
+import asyncio
 import secrets
 from datetime import UTC, datetime
 
@@ -10,10 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nihol.cache import bump_catalog, kv_delete, kv_incr
+from nihol.cache import Q_CHANNEL, Q_WEBHOOK, bump_catalog, cache_get, cache_set, enqueue, kv_delete, kv_incr
+from nihol.config import get_env
 from nihol.db import get_session
-from nihol.models import Agent, Property, PropertyStatus
-from nihol.services import catalog
+from nihol.models import Agent, ApiKey, Property, PropertyStatus, Webhook
+from nihol.services import catalog, integrations, system
 from nihol.services import settings as st
 from nihol.services.auth import hash_password, verify_password
 from nihol.services.connections import check_connections
@@ -102,9 +104,12 @@ async def property_status(prop_id: int, request: Request, me: Agent = Depends(cu
         p.published_at = now
     if status == PropertyStatus.sold.value:
         p.sold_at = now
-    p.status = status
+    old, p.status = p.status, status
     await s.commit()
     await bump_catalog()
+    await integrations.property_event(p, old)
+    if status == "sold":
+        await enqueue(Q_CHANNEL, {"property_id": p.id, "action": "sold"})
     return RedirectResponse(request.headers.get("referer") or "/admin/properties", status_code=303)
 
 
@@ -202,3 +207,95 @@ async def settings_save(request: Request, me: Agent = Depends(current_manager)):
                       mask=st.mask, saved=None, error=f"Qiymat noto'g'ri: {e}", report=None)
     await bump_catalog()  # sayt nomi/telefon kabi o'zgarishlar sahifalarda darhol ko'rinsin
     return RedirectResponse(f"/admin/settings?saved={','.join(restarted) or '1'}", status_code=303)
+
+
+# ---------- Tizim holati ----------
+
+@router.get("/system", response_class=HTMLResponse)
+async def system_page(request: Request, done: str | None = None, me: Agent = Depends(current_manager)):
+    snap = await system.snapshot(with_media=False)
+    media = await cache_get("system:media")
+    if media is None:  # ko'p faylni sanash sekin — 10 daqiqada bir marta
+        size, files = await asyncio.to_thread(system.dir_size, get_env().media_root)
+        media = {"size": size, "files": files}
+        await cache_set("system:media", media, ttl=600)
+    snap["media_size"], snap["media_files"] = media["size"], media["files"]
+    st_values = await st.load_all()
+    return render(request, "system.html", me=me, s=snap, human=system.human, done=done,
+                  thresholds={"ram": st_values["ram_alert_percent"], "disk": st_values["disk_alert_percent"]})
+
+
+@router.post("/system/backup", dependencies=[Depends(check_csrf)])
+async def system_backup(me: Agent = Depends(current_manager)):
+    try:
+        target = await asyncio.to_thread(system.make_backup)
+    except RuntimeError as e:
+        raise HTTPException(400, str(e)) from None
+    return RedirectResponse(f"/admin/system?done={target.name}", status_code=303)
+
+
+# ---------- API va integratsiya ----------
+
+async def _api_page(request: Request, me: Agent, s: AsyncSession, new_key: str | None = None) -> HTMLResponse:
+    keys = (await s.execute(select(ApiKey).order_by(ApiKey.is_active.desc(), ApiKey.created_at.desc()))).scalars().all()
+    hooks = (await s.execute(select(Webhook).order_by(Webhook.created_at.desc()))).scalars().all()
+    return render(request, "api.html", me=me, keys=keys, hooks=hooks, new_key=new_key,
+                  SCOPES=integrations.SCOPES, EVENTS=integrations.EVENTS, base_url=get_env().base_url)
+
+
+@router.get("/api", response_class=HTMLResponse)
+async def api_page(request: Request, me: Agent = Depends(current_manager), s: AsyncSession = Depends(get_session)):
+    return await _api_page(request, me, s)
+
+
+@router.post("/api/keys", dependencies=[Depends(check_csrf)])
+async def api_key_create(request: Request, me: Agent = Depends(current_manager), s: AsyncSession = Depends(get_session)):
+    form = await request.form()
+    scopes = [x for x in form.getlist("scopes") if x in integrations.SCOPES] or ["properties:read"]
+    raw, prefix = integrations.new_key()
+    s.add(ApiKey(name=str(form.get("name") or "Integratsiya")[:80], prefix=prefix,
+                 key_hash=integrations.hash_key(raw), scopes=scopes, created_by_id=me.id))
+    await s.commit()
+    # Kalit faqat shu javobda bir marta ko'rsatiladi (cookie/sessiyaga yozilmaydi, bazada faqat xeshi)
+    return await _api_page(request, me, s, new_key=raw)
+
+
+@router.post("/api/keys/{key_id}/revoke", dependencies=[Depends(check_csrf)])
+async def api_key_revoke(key_id: int, me: Agent = Depends(current_manager), s: AsyncSession = Depends(get_session)):
+    key = await s.get(ApiKey, key_id)
+    if key:
+        key.is_active = False
+        await s.commit()
+    return RedirectResponse("/admin/api", status_code=303)
+
+
+@router.post("/api/hooks", dependencies=[Depends(check_csrf)])
+async def webhook_create(request: Request, me: Agent = Depends(current_manager), s: AsyncSession = Depends(get_session)):
+    form = await request.form()
+    url = str(form.get("url") or "").strip()
+    if not url.startswith(("https://", "http://")):
+        raise HTTPException(400, "URL https:// bilan boshlanishi kerak")
+    events = [x for x in form.getlist("events") if x in integrations.EVENTS] or list(integrations.EVENTS)
+    s.add(Webhook(url=url[:500], secret=secrets.token_hex(24), events=events))
+    await s.commit()
+    integrations.forget_hooks_cache()
+    return RedirectResponse("/admin/api", status_code=303)
+
+
+@router.post("/api/hooks/{hook_id}", dependencies=[Depends(check_csrf)])
+async def webhook_action(hook_id: int, request: Request, me: Agent = Depends(current_manager),
+                         s: AsyncSession = Depends(get_session)):
+    hook = await s.get(Webhook, hook_id)
+    if not hook:
+        raise HTTPException(404)
+    action = (await request.form()).get("action")
+    if action == "delete":
+        await s.delete(hook)
+    elif action == "toggle":
+        hook.is_active = not hook.is_active
+    elif action == "test":
+        await enqueue(Q_WEBHOOK, {"webhook_id": hook.id, "event": "ping", "data": {"message": "Nihol Estate test"},
+                                  "ts": datetime.now(UTC).isoformat()})
+    await s.commit()
+    integrations.forget_hooks_cache()
+    return RedirectResponse("/admin/api", status_code=303)

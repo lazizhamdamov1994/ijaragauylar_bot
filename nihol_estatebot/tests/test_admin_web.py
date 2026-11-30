@@ -9,7 +9,7 @@ import httpx
 from sqlalchemy import delete, select
 
 from nihol.db import engine, session_scope
-from nihol.models import Agent, Lead, Property, Task, Viewing
+from nihol.models import Agent, ApiKey, Lead, Property, Task, Viewing
 from nihol.services.auth import hash_password
 from nihol.web.app import app
 
@@ -117,7 +117,56 @@ async def main():
         assert "KPI reytingi" in (await boss.get("/admin/analytics")).text
         print("✓ CRM panel: lid kartochkasi, keyingi qadam, izoh, ko'rsatuv, topshiriq, dashboard va tahlil ishlaydi")
 
+        # 6) Tizim holati va zaxira
+        page = (await boss.get("/admin/system")).text
+        assert "Xotira" in page and "Disk" in page and "Servislar" in page
+        r = await boss.post("/admin/system/backup", data={"csrf": csrf_of(page)})
+        assert r.status_code == 303 and "done=nihol_" in r.headers["location"]
+        assert (await mod.get("/admin/system")).status_code == 403
+        print("✓ tizim holati: RAM, disk, servislar; «Hozir zaxira olish» ishladi; moderatorga yopiq")
+
+        # 7) API: kalit yaratish -> ruxsatlar -> e'lonlar, lid qo'shish, bosqich, KPI -> kalitni o'chirish
+        page = (await boss.get("/admin/api")).text
+        r = await boss.post("/admin/api/keys", data={"csrf": csrf_of(page), "name": "Hamkor sayt",
+                                                      "scopes": ["properties:read", "leads:write", "stats:read"]})
+        m = re.search(r'value="(nk_[A-Za-z0-9_\-]+)"', r.text)
+        assert r.status_code == 200 and m, r.text[:300]
+        key = m.group(1)
+        assert key not in (await boss.get("/admin/api")).text  # kalit ikkinchi marta ko'rinmaydi
+        api = httpx.AsyncClient(transport=transport, base_url="http://test", headers={"Authorization": f"Bearer {key}"})
+        assert (await api.get("/api/v1/ping")).json()["ok"]
+        props = (await api.get("/api/v1/properties", params={"deal": "sale", "per_page": 5})).json()
+        assert props["total"] > 0 and all(p["deal"] == "sale" for p in props["items"])
+        assert "owner_phone" not in props["items"][0] and props["items"][0]["url"].endswith(f"/uy/{props['items'][0]['id']}")
+        rent = (await api.get("/api/v1/properties", params={"deal": "rent"})).json()
+        assert all(p["price_period"] == "month" for p in rent["items"])
+        r = await api.post("/api/v1/leads", json={"phone": "90 111 22 33", "name": "API mijoz", "external_id": "crm-77",
+                                                   "property_id": props["items"][0]["id"], "budget_usd": 90000})
+        assert r.status_code == 201 and r.json()["phone"] == "+998901112233" and r.json()["source"] == "api", r.text
+        lead_id = r.json()["id"]
+        dup = await api.post("/api/v1/leads", json={"phone": "+998901112233", "external_id": "crm-77"})
+        assert dup.json()["id"] == lead_id and dup.json()["duplicate"]
+        assert (await api.post("/api/v1/leads", json={"phone": "123"})).status_code == 422
+        r = await api.patch(f"/api/v1/leads/{lead_id}", json={"stage": "won", "deal_amount_usd": 88000})
+        assert r.json()["stage"] == "won" and r.json()["deal_amount_usd"] == 88000
+        assert (await api.get("/api/v1/leads")).status_code == 403  # leads:read ruxsati berilmagan
+        stats = (await api.get("/api/v1/stats/kpi")).json()
+        assert "funnel" in stats and isinstance(stats["agents"], list)
+        bad = httpx.AsyncClient(transport=transport, base_url="http://test", headers={"X-API-Key": "nk_xxx_yyy"})
+        assert (await bad.get("/api/v1/properties")).status_code == 401
+        assert (await boss.get("/api/docs")).status_code == 200
+        assert "/v1/leads" in (await boss.get("/api/openapi.json")).text
+        async with session_scope() as s:
+            key_row = (await s.execute(select(ApiKey).where(ApiKey.name == "Hamkor sayt"))).scalars().first()
+        page = (await boss.get("/admin/api")).text
+        await boss.post(f"/admin/api/keys/{key_row.id}/revoke", data={"csrf": csrf_of(page)})
+        assert (await api.get("/api/v1/ping")).status_code == 401
+        await api.aclose()
+        await bad.aclose()
+        print("✓ API: kalit bir marta ko'rsatildi, ruxsatlar ishlaydi, e'lonlar/lid/bosqich/KPI, dublikat, o'chirish")
+
     async with session_scope() as s:
+        await s.execute(delete(ApiKey).where(ApiKey.name == "Hamkor sayt"))
         await s.execute(delete(Agent).where(Agent.login.in_(["t_boss", "t_mod", "t_new"])))
     await engine.dispose()
 

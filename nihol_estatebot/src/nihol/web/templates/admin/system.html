@@ -1,0 +1,62 @@
+{% extends "admin/base.html" %}
+{% block title %}Tizim holati{% endblock %}
+{% macro meter(p, warn) %}<span class="meter {% if p is not none and p >= warn %}meter--hot{% endif %}"><i style="width: {{ p or 0 }}%"></i></span>{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>Tizim holati <small>{{ s.db_kind }}</small></h1>
+  <a class="btn btn--ghost" href="/admin/system">↻ Yangilash</a>
+</div>
+{% if done %}<p class="alert alert--ok">Zaxira nusxa olindi: <b>{{ done }}</b></p>{% endif %}
+
+<div class="grid-3">
+  <section class="card">
+    <h2>🧠 Xotira (RAM)</h2>
+    {% if s.memory %}
+      <p class="big">{{ s.memory.percent }}%</p>{{ meter(s.memory.percent, thresholds.ram) }}
+      <p class="muted small">{{ human(s.memory.used) }} / {{ human(s.memory.total) }} ({{ s.memory.scope }}) · ogohlantirish {{ thresholds.ram }}%</p>
+    {% else %}<p class="muted">Bu tizimda o'qib bo'lmadi (Windows/Mac).</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>⚙️ Protsessor</h2>
+    {% if s.cpu %}
+      <p class="big">{{ s.cpu.percent }}%</p>{{ meter(s.cpu.percent, 85) }}
+      <p class="muted small">Yuklama: {{ s.cpu.load1 }} / {{ s.cpu.load5 }} / {{ s.cpu.load15 }} · {{ s.cpu.cores }} yadro</p>
+    {% else %}<p class="muted">Bu tizimda o'qib bo'lmadi.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>💾 Disk</h2>
+    <p class="big">{{ s.disk.percent }}%</p>{{ meter(s.disk.percent, thresholds.disk) }}
+    <p class="muted small">{{ human(s.disk.used) }} band · {{ human(s.disk.free) }} bo'sh · ogohlantirish {{ thresholds.disk }}%</p>
+  </section>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <h2>Ma'lumotlar</h2>
+    <dl class="kv">
+      <dt>Baza hajmi</dt><dd>{{ human(s.db_size) }}</dd>
+      <dt>Rasm va videolar</dt><dd>{{ human(s.media_size) }} · {{ s.media_files }} fayl</dd>
+      <dt>Server ishlamoqda</dt><dd>{{ ((s.uptime or 0) // 86400) ~ ' kun ' ~ (((s.uptime or 0) % 86400) // 3600) ~ ' soat' if s.uptime else '—' }}</dd>
+      <dt>Navbat: xabarlar</dt><dd>{{ s.queues.get('notify', 0) }}</dd>
+      <dt>Navbat: media</dt><dd>{{ s.queues.get('media', 0) }}</dd>
+      <dt>Navbat: webhook</dt><dd>{{ s.queues.get('webhook', 0) }}</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <h2>Servislar</h2>
+    <dl class="kv">
+      {% for svc, label in [('web', 'Sayt va admin panel'), ('bot', 'Telegram bot'), ('worker', 'Worker (fon ishlari)')] %}
+      {% set ago = s.heartbeats[svc] %}
+      <dt>{{ label }}</dt><dd>{% if ago is none %}<span class="tag tag--late">javob yo'q</span>{% elif ago < 180 %}<span class="tag tag--ok">ishlayapti</span> <small class="muted">{{ ago }} s oldin</small>{% else %}<span class="tag tag--warn">{{ ago // 60 }} daq jim</span>{% endif %}</dd>
+      {% endfor %}
+    </dl>
+    <h2>Zaxira nusxa</h2>
+    {% if s.backup %}
+      <p class="{{ 'is-late' if s.backup.age_h > 30 }}">Oxirgisi: <b>{{ s.backup.name }}</b> ({{ human(s.backup.size) }}), {{ s.backup.age_h }} soat oldin · jami {{ s.backup.count }} ta</p>
+    {% else %}<p class="is-late">Hali zaxira olinmagan.</p>{% endif %}
+    <form method="post" action="/admin/system/backup"><input type="hidden" name="csrf" value="{{ csrf_token(request) }}">
+      <button class="btn">💾 Hozir zaxira olish</button></form>
+    <p class="muted small">Zaxiralar <code>data/backups/</code> papkasida. Muhim: ularni vaqti-vaqti bilan serverdan tashqariga ham ko'chiring.</p>
+  </section>
+</div>
+{% endblock %}

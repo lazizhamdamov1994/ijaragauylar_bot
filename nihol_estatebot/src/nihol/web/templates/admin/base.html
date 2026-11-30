@@ -21,6 +21,8 @@
       {% if me.can_manage %}
       <a href="/admin/agents" {% if path.startswith('/admin/agents') %}class="on"{% endif %}>👔 Xodimlar</a>
       <a href="/admin/settings" {% if path.startswith('/admin/settings') %}class="on"{% endif %}>⚙️ Sozlamalar</a>
+      <a href="/admin/api" {% if path.startswith('/admin/api') %}class="on"{% endif %}>🔌 API va integratsiya</a>
+      <a href="/admin/system" {% if path.startswith('/admin/system') %}class="on"{% endif %}>🖥 Tizim holati</a>
       {% endif %}
       <a href="/" target="_blank">🌐 Saytni ochish</a>
     </nav>

@@ -12,13 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from nihol.cache import notify
 from nihol.config import get_env
 from nihol.models import Agent, Lead, LeadEvent, LeadStage, Property
+from nihol.services import integrations
 from nihol.services.settings import cfg
 
 STAGE_LABELS = {
     "new": "Yangi", "contacted": "Bog'lanildi", "viewing": "Ko'rsatuv",
     "negotiation": "Muzokara", "won": "Bitim ✅", "lost": "Rad etildi",
 }
-SOURCE_LABELS = {"bot": "Bot", "site": "Sayt", "channel": "Kanal", "phone": "Telefon", "other": "Boshqa"}
+SOURCE_LABELS = {"bot": "Bot", "site": "Sayt", "channel": "Kanal", "phone": "Telefon", "api": "API (tashqi tizim)",
+                 "other": "Boshqa"}
 
 
 def normalize_phone(raw: str) -> str | None:
@@ -66,6 +68,7 @@ async def create_lead(
     s.add(LeadEvent(lead_id=lead.id, agent_id=lead.agent_id, type="created", text=f"Manba: {source}"))
     await s.commit()
 
+    await integrations.emit("lead.created", integrations.lead_data(lead))
     text = _lead_text(lead, prop, agent)
     await notify(text, chat_id=None, lead_id=lead.id, to="leads")  # lidlar guruhi
     if agent and agent.tg_id:
@@ -103,6 +106,7 @@ async def set_stage(s: AsyncSession, lead: Lead, stage: str, agent_id: int | Non
     text = STAGE_LABELS[stage] + (f" — {lost_reason}" if stage == "lost" and lost_reason else "")
     s.add(LeadEvent(lead_id=lead.id, agent_id=agent_id, type="stage", text=text))
     await s.commit()
+    await integrations.emit("lead.stage_changed", integrations.lead_data(lead))
 
 
 async def set_next_action(s: AsyncSession, lead: Lead, text: str, at: datetime, agent_id: int | None) -> None:

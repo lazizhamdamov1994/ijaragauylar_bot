@@ -18,7 +18,6 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 
 from nihol.cache import bump_catalog
-from nihol.config import get_env
 from nihol.db import engine, session_scope
 from nihol.models import Agent, Property
 from nihol.services.auth import hash_password
@@ -60,26 +59,9 @@ async def ensure_admin() -> None:
 
 
 def backup() -> None:
-    """SQLite'ning o'z backup API'si: ishlab turgan bazadan ham izchil (consistent) nusxa oladi."""
-    import sqlite3
-    from datetime import datetime as dt
-
-    env = get_env()
-    if not env.is_sqlite:
-        sys.exit("PostgreSQL uchun pg_dump ishlating")
-    src_path = env.database_url.split(":///", 1)[1]
-    env.backup_dir.mkdir(parents=True, exist_ok=True)
-    target = env.backup_dir / f"nihol_{dt.now():%Y%m%d_%H%M}.db"
-    src, dst = sqlite3.connect(src_path), sqlite3.connect(target)
-    with dst:
-        src.backup(dst)
-    src.close()
-    dst.close()
-    cutoff = dt.now().timestamp() - 14 * 86400
-    for old in env.backup_dir.glob("nihol_*.db"):
-        if old.stat().st_mtime < cutoff:
-            old.unlink()
-    print(f"✓ Zaxira: {target} ({target.stat().st_size / 1e6:.1f} MB)")
+    from nihol.services.system import human, make_backup
+    target = make_backup()
+    print(f"✓ Zaxira: {target} ({human(target.stat().st_size)})")
 
 
 async def demo() -> None:

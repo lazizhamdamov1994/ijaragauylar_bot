@@ -125,6 +125,15 @@ DEFS: list[Def] = [
     Def("sold_media_keep_days", "Media", "Sotilgan e'lon medialarini saqlash (kun)", type="int", default=30,
         help="Muddat o'tgach faqat muqova rasmi qoladi."),
     Def("disk_alert_percent", "Media", "Disk ogohlantirish chegarasi (%)", type="int", default=85),
+
+    # --- Server nazorati va zaxira ---
+    Def("ram_alert_percent", "Server", "RAM ogohlantirish chegarasi (%)", type="int", default=90,
+        help="Xotira shu foizdan oshsa admin guruhiga ogohlantirish keladi (6 soatda bir marta)."),
+    Def("service_down_minutes", "Server", "Servis jim qolsa ogohlantirish (daqiqa)", type="int", default=10,
+        help="Bot yoki sayt shu vaqt davomida «tirikman» demasa — ogohlantirish."),
+    Def("backup_daily", "Server", "Har kuni avtomatik zaxira nusxa", type="bool", default=True,
+        help="Baza data/backups/ papkasiga nusxalanadi, 14 kun saqlanadi. Serverdan tashqariga ham ko'chiring!"),
+    Def("backup_time", "Server", "Zaxira vaqti", type="times", default=["03:15"]),
 ]
 
 DEF_BY_KEY = {d.key: d for d in DEFS}

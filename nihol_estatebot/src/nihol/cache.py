@@ -23,6 +23,7 @@ from nihol.db import engine
 Q_MEDIA = "media"            # qayta ishlanadigan media id lari
 Q_NOTIFY = "notify"          # Telegramga yuboriladigan bildirishnomalar
 Q_WEBHOOK = "webhook"        # tashqi tizimlarga yuboriladigan hodisalar (API)
+Q_CHANNEL = "channel"        # kanaldagi postni tahrirlash (masalan "SOTILDI")
 CATALOG_VERSION = "catalog:v"  # e'lonlar o'zgarsa oshiriladi -> sayt keshi yangilanadi
 SIGNAL_PREFIX = "signal:"      # masalan signal:restart:bot
 

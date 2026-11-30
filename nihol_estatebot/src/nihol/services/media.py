@@ -106,4 +106,4 @@ def delete_files(rel_path: str) -> int:
 
 def disk_usage_percent() -> int:
     u = shutil.disk_usage(media_root())
-    return round(u.used * 100 / u.total)
+    return round(u.used * 100 / (u.used + u.free))  # df bilan bir xil hisob

@@ -8,10 +8,12 @@ import itertools
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import orjson
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.base import BaseSession
 from aiogram.methods import (
     AnswerCallbackQuery,
+    EditMessageCaption,
     EditMessageReplyMarkup,
     EditMessageText,
     GetChatMember,
@@ -25,7 +27,7 @@ from aiogram.methods import (
 from aiogram.types import Chat, ChatMemberMember, File, Message, PhotoSize, Update
 from aiogram.types import User as TgUser
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from nihol.bot.common import ContextMiddleware
 from nihol.bot.handlers import agent as agent_h
@@ -34,7 +36,7 @@ from nihol.bot.handlers import setup as setup_h
 from nihol.bot.storage import KVStorage
 from nihol.cache import Q_MEDIA, Q_NOTIFY, kv_delete_prefix, queue_sizes
 from nihol.db import engine, session_scope
-from nihol.models import Agent, Job, Lead, Property, PropertyMedia, SavedSearch, Viewing
+from nihol.models import Agent, ChannelPost, Job, Lead, Property, PropertyMedia, SavedSearch, Viewing
 from nihol.services import settings as st
 from nihol.services.leads import month_bounds
 from nihol.worker import main as worker
@@ -58,7 +60,7 @@ class FakeSession(BaseSession):
         chat = Chat(id=getattr(method, "chat_id", 1) if isinstance(getattr(method, "chat_id", 1), int) else -100, type="private")
         if isinstance(method, GetMe):
             return TgUser(id=42, is_bot=True, first_name="Nihol", username="nihol_estatebot")
-        if isinstance(method, (SendMessage, EditMessageText, EditMessageReplyMarkup)):
+        if isinstance(method, (SendMessage, EditMessageText, EditMessageReplyMarkup, EditMessageCaption)):
             return Message(message_id=next(ids), date=datetime.now(), chat=chat, text="ok")
         if isinstance(method, SendPhoto):
             return Message(message_id=next(ids), date=datetime.now(), chat=chat,
@@ -113,7 +115,6 @@ async def main():
     await st.save({"bot_token": "123:TEST", "admin_chat_id": str(ADMIN_CHAT), "channel_id": "@nihol_test",
                    "bot_username": "nihol_estatebot", "require_moderation": "on", "lead_assign_mode": "owner",
                    "post_times": f"{now:%H:%M}", "posts_per_slot": "50", "channel_autopost": "on"})
-    from sqlalchemy import delete
 
     from nihol.models import User as DbUser
     async with session_scope() as s:  # oldingi sinov qoldiqlarini tozalash
@@ -203,16 +204,19 @@ async def main():
         assert l2.stage == "contacted" and l2.first_contact_at
     print("✓ agent lidni oldi va «Bog'landim» bosdi (javob tezligi KPI uchun vaqt yozildi)")
 
-    # 6) Kanalga jadval bo'yicha post
+    # 6) Kanalga jadval bo'yicha post: 3 rasm -> albom, keyin tugmali matn alohida
     await worker.channel_once()
-    posts = [m for m in SENT if isinstance(m, SendPhoto) and m.chat_id == "@nihol_test"]
-    assert posts, "kanalga post chiqmadi"
+    albums = [m for m in SENT if isinstance(m, SendMediaGroup) and m.chat_id == "@nihol_test"]
+    texts_ch = [m for m in SENT if isinstance(m, SendMessage) and m.chat_id == "@nihol_test"]
+    assert albums and len(albums[-1].media) == 3 and texts_ch, "kanalga albom + matn chiqmadi"
+    assert "Ko'rishga yozilish" in str(texts_ch[-1].reply_markup) and "SOTILADI" in texts_ch[-1].text
     async with session_scope() as s:
         p = await s.get(Property, pid)
-    assert p.post_count == 1
+        cpost = (await s.execute(select(ChannelPost).where(ChannelPost.property_id == pid))).scalars().first()
+    assert p.post_count == 1 and cpost.mode == "text"
     await worker.channel_once()  # shu slot ikkinchi marta ishlamasligi kerak
-    assert len([m for m in SENT if isinstance(m, SendPhoto) and m.chat_id == "@nihol_test"]) == len(posts)
-    print(f"✓ kanal: slot {now:%H:%M} da {len(posts)} ta post, slot takrorlanmadi")
+    assert len([m for m in SENT if isinstance(m, SendMediaGroup) and m.chat_id == "@nihol_test"]) == len(albums)
+    print(f"✓ kanal: slot {now:%H:%M} da albom (3 rasm) + tugmali matn, slot takrorlanmadi")
 
     # 7) Qidiruv + obuna
     await feed(msg_update(CLIENT, "🔍 Qidiruv"))
@@ -386,6 +390,43 @@ async def main():
     assert any("Kunlik hisobot" in t for t in texts(REPORTS)), texts(REPORTS)
     assert not await once(f"report:{now_local:%Y-%m-%d}:{now_local:%H:%M}", 10)  # ikkinchi marta yuborilmaydi
     print(f"✓ KPI: {me_row['agent'].full_name} — {me_row['score']} ball ({me_row['grade']}), kunlik hisobot hisobot guruhiga ketdi")
+
+    # 15) Sotildi: kanaldagi post "SOTILDI" ga tahrirlanadi, tugma olib tashlanadi; webhook imzo bilan ketadi
+    import hashlib
+    import hmac as hmac_m
+
+    import httpx
+
+    from nihol.models import Webhook
+    from nihol.services import integrations
+    received = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        received.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    real_client = httpx.AsyncClient
+    worker.httpx.AsyncClient = lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
+    async with session_scope() as s:
+        await s.execute(delete(Webhook))
+        hook = Webhook(url="https://hamkor.test/hook", secret="sir123", events=["property.status_changed", "lead.created"])
+        s.add(hook)
+    integrations.forget_hooks_cache()
+    await feed(cb_update(AGENT, f"ps:{pid}:sold"))
+    await worker.channel_edit_once()
+    edits = [m for m in SENT if isinstance(m, EditMessageText) and str(m.chat_id) == "@nihol_test"]
+    assert edits and "SOTILDI" in edits[-1].text and "Ko'rishga yozilish" not in str(edits[-1].reply_markup), edits[-1:]
+    await worker.webhook_once()
+    assert received, "webhook yuborilmadi"
+    req = received[-1]
+    expected = "sha256=" + hmac_m.new(b"sir123", req.content, hashlib.sha256).hexdigest()
+    assert req.headers["X-Nihol-Signature"] == expected and req.headers["X-Nihol-Event"] == "property.status_changed"
+    body = orjson.loads(req.content)
+    assert body["data"]["id"] == pid and body["data"]["status"] == "sold" and "owner_phone" not in body["data"]
+    async with session_scope() as s:
+        assert (await s.get(Webhook, hook.id)).last_status == 200
+    worker.httpx.AsyncClient = real_client
+    print("✓ sotildi: kanal posti «SOTILDI» ga tahrirlandi, webhook HMAC imzo bilan ketdi (egasining telefoni yo'q)")
     print(f"\nJami Telegram so'rovlari: {len(SENT)}")
     await engine.dispose()
 

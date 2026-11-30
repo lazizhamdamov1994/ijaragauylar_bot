@@ -1,0 +1,68 @@
+{% extends "admin/base.html" %}
+{% block title %}API va integratsiya{% endblock %}
+{% set csrf = csrf_token(request) %}
+{% block content %}
+<div class="page-head">
+  <h1>API va integratsiya</h1>
+  <a class="btn btn--ghost" href="/api/docs" target="_blank">📘 API hujjati (Swagger)</a>
+</div>
+<p class="muted">Boshqa tizimlar (sayt quruvchi, 1C, reklama platformasi, boshqa CRM) e'lonlarni olishi, lid yuborishi va
+  KPI'ni o'qishi mumkin. Manzil: <code>{{ base_url }}/api/v1/...</code> · sarlavha: <code>Authorization: Bearer nk_...</code></p>
+
+{% if new_key %}
+<div class="alert alert--ok new-key">
+  <b>Yangi kalit — faqat hozir ko'rinadi, nusxalab saqlang:</b>
+  <input readonly value="{{ new_key }}" onclick="this.select()">
+  <button type="button" class="btn btn--sm" onclick="navigator.clipboard.writeText(this.previousElementSibling.value);this.textContent='Nusxalandi ✓'">Nusxalash</button>
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <section class="card">
+    <h2>API kalitlari</h2>
+    <table class="mini"><thead><tr><th>Nomi</th><th>Ruxsatlar</th><th>Foydalanish</th><th></th></tr></thead><tbody>
+    {% for k in keys %}
+      <tr class="{{ '' if k.is_active else 'row-off' }}">
+        <td><b>{{ k.name }}</b><br><code>nk_{{ k.prefix }}_…</code></td>
+        <td class="small">{{ k.scopes|join(', ') }}</td>
+        <td class="small">{{ k.requests_count }} so'rov<br>{{ k.last_used_at|local if k.last_used_at else 'ishlatilmagan' }}</td>
+        <td>{% if k.is_active %}<form method="post" action="/admin/api/keys/{{ k.id }}/revoke"><input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="btn btn--sm btn--ghost" onclick="return confirm('Kalit o\'chirilsinmi? Bu kalit bilan ishlayotgan tizim to\'xtaydi.')">O'chirish</button></form>
+          {% else %}<span class="tag tag--off">o'chirilgan</span>{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="4" class="muted">Kalit yo'q</td></tr>{% endfor %}
+    </tbody></table>
+    <form method="post" action="/admin/api/keys" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Kalit nomi (qaysi tizim uchun)<input name="name" required placeholder="Masalan: Hamkor sayt"></label>
+      {% for k, v in SCOPES.items() %}<label class="chk"><input type="checkbox" name="scopes" value="{{ k }}" {% if k == 'properties:read' %}checked{% endif %}> <code>{{ k }}</code> — {{ v }}</label>{% endfor %}
+      <button class="btn">+ Kalit yaratish</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Webhooklar</h2>
+    <p class="muted small">Hodisa yuz berganda ko'rsatilgan URL ga JSON POST yuboriladi. Imzo: <code>X-Nihol-Signature: sha256=HMAC(sir, body)</code>.
+      Javob kelmasa 6 martagacha qayta urinadi.</p>
+    {% for h in hooks %}
+    <div class="hook {{ '' if h.is_active else 'row-off' }}">
+      <div><b>{{ h.url }}</b><br><small class="muted">{{ h.events|join(', ') }}</small><br>
+        <small>Sir: <code>{{ h.secret }}</code></small><br>
+        <small>{% if h.last_sent_at %}Oxirgi: {{ h.last_sent_at|local }} — {% if h.last_status and h.last_status < 300 %}<span class="tag tag--ok">{{ h.last_status }}</span>{% else %}<span class="tag tag--late">{{ h.last_status or 'xato' }}</span> {{ h.last_error or '' }}{% endif %}{% else %}hali yuborilmagan{% endif %}</small></div>
+      <form method="post" action="/admin/api/hooks/{{ h.id }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="btn btn--sm btn--ghost" name="action" value="test">Test</button>
+        <button class="btn btn--sm btn--ghost" name="action" value="toggle">{{ 'To\'xtatish' if h.is_active else 'Yoqish' }}</button>
+        <button class="btn btn--sm btn--ghost" name="action" value="delete" onclick="return confirm('O\'chirilsinmi?')">✖</button>
+      </form>
+    </div>
+    {% else %}<p class="muted">Webhook yo'q.</p>{% endfor %}
+    <form method="post" action="/admin/api/hooks" class="stack">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>URL<input name="url" required placeholder="https://hamkor.uz/nihol/webhook"></label>
+      {% for k, v in EVENTS.items() %}<label class="chk"><input type="checkbox" name="events" value="{{ k }}" checked> <code>{{ k }}</code> — {{ v }}</label>{% endfor %}
+      <button class="btn">+ Webhook qo'shish</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
