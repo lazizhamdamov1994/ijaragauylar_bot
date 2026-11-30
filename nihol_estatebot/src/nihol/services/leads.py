@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html import escape
 from zoneinfo import ZoneInfo
 
@@ -61,7 +61,7 @@ async def create_lead(
     )
     s.add(lead)
     if agent:
-        agent.last_assigned_at = datetime.now(timezone.utc)
+        agent.last_assigned_at = datetime.now(UTC)
     await s.flush()
     s.add(LeadEvent(lead_id=lead.id, agent_id=lead.agent_id, type="created", text=f"Manba: {source}"))
     await s.commit()
@@ -89,7 +89,7 @@ async def set_stage(s: AsyncSession, lead: Lead, stage: str, agent_id: int | Non
                     deal_amount: int | None = None) -> None:
     if stage not in STAGE_LABELS or stage == lead.stage:
         return
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if not lead.first_contact_at and agent_id:  # agentning lidga birinchi harakati = javob vaqti (KPI)
         lead.first_contact_at = now
     lead.stage = stage
@@ -118,15 +118,21 @@ async def kpi(s: AsyncSession, start: datetime, end: datetime) -> list[dict]:
             func.count(Lead.id),
             func.count(case((Lead.stage == "won", 1))),
             func.coalesce(func.sum(case((Lead.stage == "won", Lead.deal_amount_usd))), 0),
-            func.avg(func.extract("epoch", Lead.first_contact_at - Lead.created_at) / 60),
         ).where(in_period).group_by(Lead.agent_id)
     )).all()
+    # Javob tezligi: vaqt ayirmasini Python'da hisoblaymiz (SQLite va PostgreSQL'da bir xil ishlashi uchun)
+    resp: dict[int | None, list[float]] = {}
+    for agent_id, created, first in (await s.execute(
+        select(Lead.agent_id, Lead.created_at, Lead.first_contact_at)
+        .where(in_period, Lead.first_contact_at.is_not(None))
+    )).all():
+        resp.setdefault(agent_id, []).append((first - created).total_seconds() / 60)
     view_rows = (await s.execute(
         select(Viewing.agent_id, func.count(Viewing.id))
         .where(Viewing.scheduled_at >= start, Viewing.scheduled_at < end, Viewing.status != "cancelled")
         .group_by(Viewing.agent_id)
     )).all()
-    leads = {r[0]: r for r in lead_rows}
+    leads = {r[0]: (*r, (sum(resp[r[0]]) / len(resp[r[0]])) if resp.get(r[0]) else None) for r in lead_rows}
     views = dict(view_rows)
 
     out = []

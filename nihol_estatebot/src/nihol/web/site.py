@@ -2,17 +2,19 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+import time
+from collections import Counter, OrderedDict
+from datetime import UTC, datetime
 from math import ceil
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nihol.cache import cache_get, cache_set, catalog_version, redis
+from nihol.cache import cache_get, cache_set, catalog_version, kv_incr
 from nihol.config import get_env
-from nihol.db import get_session
+from nihol.db import get_session, session_scope
 from nihol.models import Property
 from nihol.services import catalog
 from nihol.services.leads import create_lead, normalize_phone
@@ -21,40 +23,85 @@ from nihol.web.app import templates
 
 router = APIRouter()
 PER_PAGE = 12
-VIEWS_KEY = "nihol:views"  # hash: prop_id -> ko'rishlar (worker bazaga yozadi)
 NOT_FOUND = b"__404__"
 
 
+class _HtmlCache:
+    """Tayyor HTML sahifalar keshi — har bir sayt jarayonining o'z xotirasida (Redis kerak emas).
+
+    Kalitda katalog versiyasi bor: e'lon o'zgarsa (bump_catalog) eski sahifalar o'z-o'zidan eskiradi.
+    Xotira to'lib ketmasligi uchun sahifalar soni cheklangan (eng eskisi o'chiriladi).
+    """
+    MAX_ITEMS = 2000
+
+    def __init__(self) -> None:
+        self._data: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    def get(self, key: str) -> bytes | None:
+        item = self._data.get(key)
+        if not item:
+            return None
+        if item[0] < time.monotonic():
+            self._data.pop(key, None)
+            return None
+        self._data.move_to_end(key)
+        return item[1]
+
+    def set(self, key: str, value: bytes, ttl: float) -> None:
+        self._data[key] = (time.monotonic() + ttl, value)
+        self._data.move_to_end(key)
+        while len(self._data) > self.MAX_ITEMS:
+            self._data.popitem(last=False)
+
+    def lock(self, key: str) -> asyncio.Lock:
+        if len(self._locks) > 5000:
+            self._locks = {k: v for k, v in self._locks.items() if v.locked()}
+        return self._locks.setdefault(key, asyncio.Lock())
+
+
+html_cache = _HtmlCache()
+
+# Ko'rishlar soni: har so'rovda bazaga yozmaslik uchun xotirada yig'iladi, flush_views() har 30 s bazaga yozadi
+_views: Counter[int] = Counter()
+
+
+async def flush_views() -> None:
+    if not _views:
+        return
+    batch = dict(_views)
+    _views.clear()
+    async with session_scope() as s:
+        for pid, n in batch.items():
+            await s.execute(update(Property).where(Property.id == pid)
+                            .values(views_count=Property.views_count + n))
+
+
 async def _render_cached(request: Request, key: str, ttl: int, builder, session: AsyncSession | None = None) -> HTMLResponse:
-    """Tayyor HTMLni Redis'da keshlaydi (kalitda katalog versiyasi bor: e'lon o'zgarsa kesh yangilanadi).
+    """Tayyor HTMLni keshlaydi (kalitda katalog versiyasi bor: e'lon o'zgarsa kesh yangilanadi).
 
     Kesh eskirgan paytda 1000 ta so'rov bir vaqtda bazaga yopirilmasligi uchun "single-flight":
-    sahifani faqat bitta jarayon quradi (Redis lock), qolganlari tayyor bo'lishini kutadi.
+    sahifani faqat bitta so'rov quradi, qolganlari shu natijani kutadi.
+    Baza ulanishi render paytida band bo'lib turmaydi — darhol pool'ga qaytariladi.
     """
-    full_key = f"nihol:html:{await catalog_version()}:{key}"
-    html = await redis.get(full_key)
+    full_key = f"{await catalog_version()}:{key}"
+    html = html_cache.get(full_key)
     if html is None:
-        lock = f"{full_key}:lock"
-        if not await redis.set(lock, 1, nx=True, ex=10):
-            for _ in range(60):  # 3 soniyagacha boshqa jarayon qurib bo'lishini kutamiz
-                await asyncio.sleep(0.05)
-                html = await redis.get(full_key)
-                if html is not None:
-                    break
-        if html is None:
-            try:
-                template, ctx = await builder()
-            except HTTPException as e:
-                if e.status_code == 404:
-                    await redis.set(full_key, NOT_FOUND, ex=60)  # mavjud bo'lmagan sahifani ham keshlaymiz
-                raise
-            finally:
-                if session is not None:
-                    await session.close()  # ulanishni darhol pool'ga qaytaramiz (render paytida band qilmaydi)
-                await redis.delete(lock)
-            ctx.update(request=request, site=await load_all(), base_url=get_env().base_url)
-            html = templates.get_template(template).render(ctx).encode()
-            await redis.set(full_key, html, ex=ttl)
+        async with html_cache.lock(full_key):
+            html = html_cache.get(full_key)
+            if html is None:
+                try:
+                    template, ctx = await builder()
+                except HTTPException as e:
+                    if e.status_code == 404:
+                        html_cache.set(full_key, NOT_FOUND, 60)  # mavjud bo'lmagan sahifani ham keshlaymiz
+                    raise
+                finally:
+                    if session is not None:
+                        await session.close()
+                ctx.update(request=request, site=await load_all(), base_url=get_env().base_url)
+                html = templates.get_template(template).render(ctx).encode()
+                html_cache.set(full_key, html, ttl)
     if html == NOT_FOUND:
         raise HTTPException(404)
     return HTMLResponse(html, headers={"Cache-Control": "public, max-age=30"})
@@ -85,7 +132,7 @@ async def listing(request: Request, page: int = 1, s: AsyncSession = Depends(get
 
 @router.get("/uy/{prop_id}", response_class=HTMLResponse)
 async def detail(request: Request, prop_id: int, s: AsyncSession = Depends(get_session)):
-    await redis.hincrby(VIEWS_KEY, str(prop_id), 1)
+    _views[prop_id] += 1
 
     async def build():
         p = await catalog.get_public(s, prop_id)
@@ -114,10 +161,7 @@ async def lead_submit(
     s: AsyncSession = Depends(get_session),
 ):
     ip = request.headers.get("x-real-ip") or (request.client.host if request.client else "?")
-    rl_key = f"nihol:rl:lead:{ip}"
-    hits = await redis.incr(rl_key)
-    if hits == 1:
-        await redis.expire(rl_key, 3600)
+    hits = await kv_incr(f"rl:lead:{ip}", ttl=3600)
     wants_json = "application/json" in request.headers.get("accept", "")
 
     def reply(ok: bool, msg: str, status: int = 200):
@@ -163,7 +207,7 @@ async def sitemap(s: AsyncSession = Depends(get_session)):
         )).all()
         urls = [f"<url><loc>{base}/</loc></url>", f"<url><loc>{base}/uylar</loc></url>"]
         urls += [
-            f"<url><loc>{base}/uy/{pid}</loc><lastmod>{(upd or datetime.now(timezone.utc)).date()}</lastmod></url>"
+            f"<url><loc>{base}/uy/{pid}</loc><lastmod>{(upd or datetime.now(UTC)).date()}</lastmod></url>"
             for pid, upd in rows
         ]
         cached = ('<?xml version="1.0" encoding="UTF-8"?>'

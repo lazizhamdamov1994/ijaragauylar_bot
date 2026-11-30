@@ -16,7 +16,7 @@ from typing import Any
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 
-from nihol.cache import CH_SETTINGS, redis
+from nihol.cache import signal
 from nihol.config import get_env
 from nihol.db import session_scope
 from nihol.models import Setting
@@ -169,7 +169,7 @@ async def save(changes: dict[str, Any]) -> list[str]:
                 restart.add(d.restart)
     await load_all(force=True)
     for svc in restart:
-        await redis.publish(CH_SETTINGS, f"restart:{svc}")
+        await signal(f"restart:{svc}")
     return sorted(restart)
 
 

@@ -1,7 +1,7 @@
 """Agent uchun: e'lon qo'shish (rasm/video bilan), o'z e'lonlari, KPI, lid bosqichlari, moderatsiya."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html import escape
 
 from aiogram import Bot, F, Router
@@ -228,7 +228,7 @@ async def add_save(cb: CallbackQuery, state: FSMContext, session: AsyncSession, 
                                     "price_usd", "landmark", "description", "lat", "lng", "owner_name", "owner_phone")},
         mortgage=bool(data.get("mortgage")), agent_id=agent.id,
         status=PropertyStatus.moderation.value if moderate else PropertyStatus.published.value,
-        published_at=None if moderate else datetime.now(timezone.utc),
+        published_at=None if moderate else datetime.now(UTC),
     )
     p.title = catalog.headline(p)
     for i, fid in enumerate(data["photos"]):
@@ -286,7 +286,7 @@ async def prop_status(cb: CallbackQuery, session: AsyncSession, agent: Agent):
         return await cb.answer("Ruxsat yo'q", show_alert=True)
     if p.status == "moderation" and not agent.is_admin:
         return await cb.answer("E'lon hali tasdiqlanmagan", show_alert=True)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     p.status = status
     if status == "published" and not p.published_at:
         p.published_at = now
@@ -308,7 +308,7 @@ async def moderate(cb: CallbackQuery, session: AsyncSession, agent: Agent):
     if not p or p.status != "moderation":
         return await cb.answer("Allaqachon ko'rib chiqilgan")
     if action == "ok":
-        p.status, p.published_at = "published", datetime.now(timezone.utc)
+        p.status, p.published_at = "published", datetime.now(UTC)
     else:
         p.status = "draft"
     await session.commit()

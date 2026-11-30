@@ -1,17 +1,18 @@
 """Admin panel: KPI dashboard, CRM (lidlar), e'lonlar, agentlar, sozlamalar."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nihol.cache import bump_catalog, redis
+from nihol.cache import bump_catalog, kv_delete, kv_incr
 from nihol.db import get_session
 from nihol.models import Agent, Lead, LeadEvent, Property, PropertyStatus
-from nihol.services import catalog, settings as st
+from nihol.services import catalog
+from nihol.services import settings as st
 from nihol.services.auth import hash_password, verify_password
 from nihol.services.leads import STAGE_LABELS, kpi, month_bounds, set_stage
 from nihol.services.media import disk_usage_percent
@@ -48,14 +49,13 @@ async def login_page(request: Request):
 @router.post("/login")
 async def login(request: Request, login: str = Form(...), password: str = Form(...),
                 s: AsyncSession = Depends(get_session)):
-    key = f"nihol:rl:login:{request.headers.get('x-real-ip') or request.client.host}"
-    if int(await redis.incr(key)) > 10:
+    key = f"rl:login:{request.headers.get('x-real-ip') or request.client.host}"
+    if await kv_incr(key, ttl=900) > 10:
         return render(request, "login.html", error="Juda ko'p urinish. 15 daqiqadan so'ng urinib ko'ring.")
-    await redis.expire(key, 900)
     agent = (await s.execute(select(Agent).where(Agent.login == login.strip()))).scalars().first()
     if not agent or not agent.is_admin or not verify_password(password, agent.password_hash):
         return render(request, "login.html", error="Login yoki parol noto'g'ri")
-    await redis.delete(key)
+    await kv_delete(key)
     request.session.clear()
     request.session["agent_id"] = agent.id
     return RedirectResponse("/admin", status_code=303)
@@ -136,7 +136,7 @@ async def property_status(prop_id: int, request: Request, me: Agent = Depends(cu
     p = await s.get(Property, prop_id)
     if not p or status not in catalog.STATUS_LABELS:
         raise HTTPException(404)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if status == PropertyStatus.published.value and not p.published_at:
         p.published_at = now
     if status == PropertyStatus.sold.value:

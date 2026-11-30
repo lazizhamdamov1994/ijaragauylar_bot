@@ -1,6 +1,6 @@
 """Bot + worker oqimini Telegram serverisiz sinash (soxta sessiya so'rovlarni yozib oladi).
 
-Ishga tushirish: PYTHONPATH=src python tests/test_bot_flow.py   (PostgreSQL va Redis kerak)
+Ishga tushirish: PYTHONPATH=src python tests/test_bot_flow.py   (alohida servis kerak emas: baza SQLite)
 """
 import asyncio
 import io
@@ -10,20 +10,29 @@ from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.session.base import BaseSession
-from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.methods import (
-    AnswerCallbackQuery, EditMessageReplyMarkup, EditMessageText, GetFile, GetMe, SendMediaGroup,
-    SendMessage, SendPhoto, SetMyCommands,
+    AnswerCallbackQuery,
+    EditMessageReplyMarkup,
+    EditMessageText,
+    GetFile,
+    GetMe,
+    SendMediaGroup,
+    SendMessage,
+    SendPhoto,
+    SetMyCommands,
 )
-from aiogram.types import Chat, File, Message, PhotoSize, Update, User as TgUser
+from aiogram.types import Chat, File, Message, PhotoSize, Update
+from aiogram.types import User as TgUser
 from PIL import Image
 from sqlalchemy import func, select
 
 from nihol.bot.common import ContextMiddleware
-from nihol.bot.handlers import agent as agent_h, client as client_h
-from nihol.cache import Q_MEDIA, Q_NOTIFY, redis
+from nihol.bot.handlers import agent as agent_h
+from nihol.bot.handlers import client as client_h
+from nihol.bot.storage import KVStorage
+from nihol.cache import Q_MEDIA, Q_NOTIFY, kv_delete_prefix, queue_sizes
 from nihol.db import engine, session_scope
-from nihol.models import Agent, Lead, Property, PropertyMedia, SavedSearch, Viewing
+from nihol.models import Agent, Job, Lead, Property, PropertyMedia, SavedSearch, Viewing
 from nihol.services import settings as st
 from nihol.worker import main as worker
 
@@ -99,19 +108,21 @@ async def main():
                    "bot_username": "nihol_estatebot", "require_moderation": "on", "lead_assign_mode": "owner",
                    "post_times": f"{now:%H:%M}", "posts_per_slot": "50", "channel_autopost": "on"})
     from sqlalchemy import delete
+
     from nihol.models import User as DbUser
     async with session_scope() as s:  # oldingi sinov qoldiqlarini tozalash
         await s.execute(delete(Agent).where(Agent.tg_id.in_([AGENT, ADMIN])))
         await s.execute(delete(DbUser).where(DbUser.tg_id.in_([AGENT, ADMIN, CLIENT])))
-    await redis.delete(Q_MEDIA, Q_NOTIFY, f"nihol:agent:{AGENT}", f"nihol:agent:{ADMIN}",
-                       *[k async for k in redis.scan_iter("nihol:slot:*")])
+    async with session_scope() as s:
+        await s.execute(delete(Job))
+    await kv_delete_prefix("slot:")
     async with session_scope() as s:
         s.add(Agent(full_name="Sardor agent", tg_id=AGENT, target_leads=10, target_deals=2))
         s.add(Agent(full_name="Bosh admin TG", tg_id=ADMIN, is_admin=True))
 
     bot = Bot("123:TEST", session=FakeSession())
     worker._bot, worker._bot_token = bot, "123:TEST"
-    dp = Dispatcher(storage=MemoryStorage())
+    dp = Dispatcher(storage=KVStorage())
     dp.update.outer_middleware(ContextMiddleware())
     dp.include_router(agent_h.router)
     dp.include_router(client_h.router)
@@ -137,7 +148,7 @@ async def main():
         assert p.status == "moderation" and p.rooms == 3 and p.area_m2 == 75.5 and p.floor == 4 and p.price_usd == 85000, p.__dict__
         assert p.mortgage and p.owner_phone == "+998901112233" and len(p.media) == 3
         pid = p.id
-    print(f"✓ agent e'lon qo'shdi: #{pid}, holat=moderation, 3 rasm navbatda ({await redis.llen(Q_MEDIA)})")
+    print(f"✓ agent e'lon qo'shdi: #{pid}, holat=moderation, 3 rasm navbatda ({(await queue_sizes()).get(Q_MEDIA, 0)})")
 
     # 2) Worker rasmlarni qayta ishlaydi
     for _ in range(3):
@@ -176,7 +187,7 @@ async def main():
     print(f"✓ mijoz ko'rishga yozildi: lid #{lead.id} e'lon egasi agentga biriktirildi, ko'rsatuv {day} 15:00")
 
     # 5) Lid bildirishnomasi agentga, agent "Bog'landim" bosadi
-    while await redis.llen(Q_NOTIFY):
+    while (await queue_sizes()).get(Q_NOTIFY):
         await worker.notify_once()
     assert any("Yangi lid" in t for t in texts(AGENT)), [(type(m).__name__, getattr(m, "chat_id", None), (getattr(m, "text", "") or "")[:40]) for m in SENT[-8:]]
     await feed(cb_update(AGENT, f"lead:{lead.id}:contacted"))
@@ -208,7 +219,6 @@ async def main():
     await feed(msg_update(AGENT, "📊 Mening KPI"))
     assert any("Lidlar" in t for t in texts(AGENT))
     await worker.house_once()
-    await worker.views_once()
     print("✓ agent KPI xabari, worker uy ishlari xatosiz")
     print(f"\nJami Telegram so'rovlari: {len(SENT)}")
     await engine.dispose()

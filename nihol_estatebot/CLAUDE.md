@@ -1,7 +1,8 @@
 # nihol_estatebot — loyiha konteksti (Claude Code uchun)
 
 Rieltor (uy savdosi) uchun buyurtma loyiha: **Telegram bot + web sayt + admin panel (CRM, KPI) + fon worker**.
-Hammasi **bitta PostgreSQL bazasida** va **bitta serverda** ishlaydi (2 vCPU / 4 GB, Ubuntu 24.04, Docker Compose).
+Hammasi **bitta SQLite fayl bazasida** (`data/nihol.db`) va **bitta serverda** ishlaydi (2 vCPU / 4 GB, Ubuntu 24.04, Docker Compose).
+Loyiha **o'zi bilan olib yuriladigan**: alohida baza yoki Redis servisi yo'q, noutbukda `python run.py` bilan ishga tushadi.
 Foydalanuvchiga ko'rinadigan barcha matnlar **o'zbek tilida** (lotin). Kod izohlari ham o'zbekcha.
 
 ## Asosiy talablar (buyurtmachidan)
@@ -12,15 +13,18 @@ Foydalanuvchiga ko'rinadigan barcha matnlar **o'zbek tilida** (lotin). Kod izohl
 - Shaxsiy ma'lumotlar O'zbekistondagi serverda saqlanadi (qonun talabi).
 
 ## Stek
-Python 3.13 · aiogram 3.31 · FastAPI 0.165 + Jinja2 · SQLAlchemy 2.1 async + asyncpg · Alembic ·
-Valkey/Redis (kesh, navbat, FSM) · Pillow (WebP) · ffmpeg · Caddy (HTTPS) · Docker Compose.
+Python 3.13 · aiogram 3.31 · FastAPI 0.165 + Jinja2 · SQLAlchemy 2.1 async + aiosqlite (SQLite WAL) · Alembic ·
+Pillow (WebP) · ffmpeg · Caddy (HTTPS) · Docker Compose. Redis YO'Q: kesh, navbat, FSM — bazadagi `kv` va `jobs` jadvallarida.
+PostgreSQL ixtiyoriy (`DATABASE_URL=postgresql+asyncpg://...`) — kod ikkala bazada ishlaydi, shuni buzmang.
 Frontend: build bosqichisiz oddiy CSS + vanilla JS (Node.js ishlatilmaydi — shunday qoldiring).
 
 ## Tuzilma
 ```
 src/nihol/
-  config.py            # faqat .env (DB, Redis, SECRET_KEY, BASE_URL)
-  db.py, cache.py      # async engine/sessiya; Redis, navbat nomlari, notify(), bump_catalog()
+  config.py            # faqat .env (SECRET_KEY, BASE_URL; baza standart data/nihol.db)
+  db.py                # async engine (SQLite PRAGMA: WAL, busy_timeout), sessiya
+  cache.py             # Redis o'rnini bosadi: kv_* (muddatli kalit), once(), kv_incr() (rate limit), enqueue/dequeue (jobs),
+                       #   notify(), bump_catalog(), signal() (jarayonlararo), heartbeat()
   models/__init__.py   # barcha jadvallar
   services/
     settings.py        # ADMIN PANEL SOZLAMALARI: DEFS ro'yxati, cfg(), save(), maxfiylar Fernet bilan shifrlanadi
@@ -29,9 +33,10 @@ src/nihol/
     media.py           # rasm -> 3 o'lchamda WebP + watermark; video -> 720p; disk nazorati
     auth.py            # scrypt parol
   web/app.py, site.py, admin.py, templates/{site,admin}, static/
-  bot/main.py, common.py, handlers/{agent,client}.py
+  bot/main.py, common.py, storage.py (FSM bazada), handlers/{agent,client}.py
   worker/main.py       # media, notify, kanal jadvali, ko'rishlar, eslatmalar/SLA/obuna/lifecycle
-  cli.py               # genkey, create-admin, demo
+  cli.py               # genkey, create-admin, ensure-admin, demo, backup
+run.py                 # hammasini bitta buyruqda ishga tushiradi (migratsiya + web + bot + worker, kuzatuv)
 migrations/            # Alembic
 tests/test_bot_flow.py # bot+worker oqimi, soxta Telegram sessiya bilan
 deploy/Caddyfile, docker-compose.yml, Dockerfile, scripts/backup.sh
@@ -41,8 +46,8 @@ deploy/Caddyfile, docker-compose.yml, Dockerfile, scripts/backup.sh
 1. **Yangi sozlama** kerak bo'lsa — `services/settings.py` dagi `DEFS` ga qo'shing (admin forma avtomatik chiqadi), kodda `await cfg("kalit")`. `.env` ga faqat infratuzilma qiymatlari.
 2. **E'lon (Property) o'zgarsa** — albatta `await bump_catalog()` (sayt HTML keshi shu bilan yangilanadi).
 3. **Telegramga xabar** web yoki bot ichidan to'g'ridan-to'g'ri yuborilmaydi — `await notify(text, chat_id, ...)` (worker navbat orqali, limitlarga rioya qiladi).
-4. **Sayt sahifalari** `_render_cached()` orqali (Redis HTML kesh + single-flight lock + ulanishni erta qaytarish). Ommaviy sahifalarda cookie/sessiya ishlatmang (kesh buziladi). Sessiya faqat `/admin`.
-5. **Baza o'zgarishi** — faqat Alembic migratsiya: `alembic revision --autogenerate -m "..."`, tekshirib, keyin `alembic upgrade head`.
+4. **Sayt sahifalari** `_render_cached()` orqali (jarayon xotirasidagi HTML kesh + single-flight lock + ulanishni erta qaytarish). Ommaviy sahifalarda cookie/sessiya ishlatmang (kesh buziladi). Sessiya faqat `/admin`. Har so'rovda bazaga yozmang (ko'rishlar xotirada yig'iladi, `flush_views()` 30 s da yozadi).
+5. **Baza o'zgarishi** — faqat Alembic migratsiya: `alembic revision --autogenerate -m "..."`, tekshirib, keyin `alembic upgrade head`. SQLite uchun `render_as_batch` yoqilgan. Vaqt ustunlari faqat `UTCDateTime()` turida. Postgres'ga xos SQL (extract epoch, JSONB operatorlari) yozmang.
 6. **Xavfsizlik**: token/parolni logga yozmang (httpx/aiogram loglari WARNING da); admin POST formalarida `csrf` maydoni; lid formasida honeypot + rate limit; egasining telefoni/aniq manzil faqat adminga.
 7. **Resurslar**: har servisda `mem_limit` bor; og'ir ishlar (rasm, video) faqat worker'da, `asyncio.to_thread` yoki `nice` bilan. N+1 so'rovlardan qoching, kerakli indekslarni qo'shing.
 8. Vaqt: bazada UTC, ko'rsatishda `Asia/Tashkent` (Jinja filtri `|local`).
@@ -52,15 +57,12 @@ deploy/Caddyfile, docker-compose.yml, Dockerfile, scripts/backup.sh
 ## Lokal ishga tushirish
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt ruff locust
-cp .env.example .env   # DATABASE_URL=postgresql+asyncpg://..., REDIS_URL=redis://..., SECRET_KEY, BASE_URL=http://localhost:8000, MEDIA_ROOT=./media, DEBUG=true
-export PYTHONPATH=src
-alembic upgrade head && python -m nihol.cli demo && python -m nihol.cli create-admin admin "Admin"
-uvicorn nihol.web.app:app --reload        # http://localhost:8000 , /admin
-python -m nihol.bot.main                  # token admin paneldan yoki .env BOT_TOKEN
-python -m nihol.worker.main
-python tests/test_bot_flow.py
+python run.py                             # .env yaratadi, migratsiya, admin so'raydi, web+bot+worker
+PYTHONPATH=src python -m nihol.cli demo   # 24 ta namunaviy e'lon
+PYTHONPATH=src python tests/test_bot_flow.py
 ```
-PostgreSQL/Redis yo'q bo'lsa: `docker compose up -d db redis` (portlarni vaqtincha ochib).
+Alohida: `uvicorn nihol.web.app:app --app-dir src --reload`, `python -m nihol.bot.main`, `python -m nihol.worker.main` (PYTHONPATH=src).
+Yuklama testi (SQLite, 2 yadro, 1000 foydalanuvchi): 474 so'rov/s, mediana 1 ms, p99 49 ms, xato 0.
 
 ## Holat (v0.1 — tayyor va sinovdan o'tgan)
 Sayt (bosh sahifa, katalog+filtr, e'lon sahifasi, sotish arizasi, sitemap, schema.org), admin (dashboard KPI, CRM, e'lonlar holati,
@@ -81,5 +83,5 @@ obuna mosligi, media lifecycle, disk ogohlantirish), deploy (Compose, Caddy, bac
 
 ## Ishlash uslubi
 - Katta vazifani boshlashdan oldin qisqa reja yozing; deploy, bazani o'chirish, migratsiyani orqaga qaytarish kabi qaytarib bo'lmaydigan ishlardan oldin so'rang.
-- Dizayn o'zgarishida mavjud uslubni saqlang (yashil `--green-*` palitra, oltin aksent, serif sarlavhalar, yumaloq kartochkalar), mobil (390px) va desktop (1360px) da tekshiring.
+- Dizayn: **sharqona uslub, asosiy rang — tilla (oltin)**, sharqona naqshlar (girih), serif sarlavhalar, yumaloq kartochkalar. Mobil (390px) va desktop (1360px) da tekshiring.
 - Foydalanuvchiga javoblar o'zbek tilida.

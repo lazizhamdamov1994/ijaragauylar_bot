@@ -4,20 +4,19 @@ Bir vaqtda parallel ishlaydigan vazifalar:
   media_loop     — agent yuklagan rasm/videoni yuklab olib siqadi, watermark qo'yadi
   notify_loop    — Telegram bildirishnomalari (lid, moderatsiya, ogohlantirish)
   channel_loop   — kanalga jadval bo'yicha post: yangi e'lonlar, keyin sotilmaganlarni qayta chiqarish
-  views_loop     — saytdagi ko'rishlar sonini Redis'dan bazaga ko'chiradi (har daqiqada bitta so'rov)
-  house_loop     — eslatmalar, lid javob muddati (SLA), obunalar, media lifecycle, disk nazorati
+  house_loop     — eslatmalar, lid javob muddati (SLA), obunalar, media lifecycle, disk nazorati,
+                   eskirgan kesh kalitlarini tozalash
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from html import escape
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import orjson
 from aiogram import Bot
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -25,11 +24,29 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, Teleg
 from sqlalchemy import and_, select, update
 
 from nihol.bot.common import ikb, photo_input, remember_ids
-from nihol.cache import Q_MEDIA, Q_NOTIFY, bump_catalog, notify, redis
+from nihol.cache import (
+    Q_MEDIA,
+    Q_NOTIFY,
+    bump_catalog,
+    dequeue,
+    heartbeat,
+    kv_cleanup,
+    kv_get,
+    kv_set,
+    notify,
+    once,
+    retry_later,
+)
 from nihol.config import get_env
 from nihol.db import session_scope
 from nihol.models import (
-    ChannelPost, Lead, Property, PropertyMedia, SavedSearch, User, Viewing,
+    ChannelPost,
+    Lead,
+    Property,
+    PropertyMedia,
+    SavedSearch,
+    User,
+    Viewing,
 )
 from nihol.services import catalog
 from nihol.services.media import delete_files, disk_usage_percent, process_image, process_video, sha256
@@ -73,10 +90,10 @@ async def forever(name: str, fn, pause: float) -> None:
 # ---------- Media ----------
 
 async def media_once() -> None:
-    item = await redis.blpop([Q_MEDIA], timeout=10)
+    item = await dequeue(Q_MEDIA, timeout=10)
     if not item:
         return
-    media_id = orjson.loads(item[1])["media_id"]
+    media_id = item["media_id"]
     bot = await get_bot()
     async with session_scope() as s:
         m = await s.get(PropertyMedia, media_id)
@@ -119,10 +136,9 @@ def _buttons(kind: str | None, lead_id: int | None):
 
 
 async def notify_once() -> None:
-    item = await redis.blpop([Q_NOTIFY], timeout=10)
-    if not item:
+    msg = await dequeue(Q_NOTIFY, timeout=10)
+    if not msg:
         return
-    msg = orjson.loads(item[1])
     bot = await get_bot()
     chat_id = msg.get("chat_id") or await cfg("admin_chat_id")
     if not bot or not chat_id:
@@ -131,7 +147,7 @@ async def notify_once() -> None:
         await bot.send_message(chat_id, msg["text"], reply_markup=_buttons(msg.get("buttons"), msg.get("lead_id")))
     except TelegramRetryAfter as e:  # Telegram limiti: kutib, navbatga qaytaramiz
         await asyncio.sleep(e.retry_after)
-        await redis.lpush(Q_NOTIFY, item[1])
+        await retry_later(Q_NOTIFY, msg, 0)
     except TelegramForbiddenError:
         async with session_scope() as s:
             await s.execute(update(User).where(User.tg_id == int(chat_id)).values(is_blocked=True))
@@ -155,7 +171,7 @@ async def channel_once() -> None:
         if not (slot_at <= now < slot_at + timedelta(minutes=20)):
             continue
         slot = f"{now:%Y-%m-%d} {t}"
-        if not await redis.set(f"nihol:slot:{slot}", 1, nx=True, ex=86400 * 2):
+        if not await once(f"slot:{slot}", 86400 * 2):
             continue  # bu slot allaqachon bajarilgan
         await post_slot(slot, st)
 
@@ -165,7 +181,7 @@ async def post_slot(slot: str, st: dict) -> None:
     if not bot:
         return
     limit = st["posts_per_slot"]
-    repost_before = datetime.now(timezone.utc) - timedelta(days=st["repost_after_days"])
+    repost_before = datetime.now(UTC) - timedelta(days=st["repost_after_days"])
     has_photo = Property.media.any(and_(PropertyMedia.kind == "photo", PropertyMedia.status == "ready"))
     async with session_scope() as s:
         fresh = (await s.execute(
@@ -192,7 +208,7 @@ async def post_slot(slot: str, st: dict) -> None:
             s.add(ChannelPost(property_id=p.id, chat_id=str(st["channel_id"]), message_id=msg.message_id,
                               kind=kind, slot=slot))
             p.post_count += 1
-            p.last_posted_at = datetime.now(timezone.utc)
+            p.last_posted_at = datetime.now(UTC)
             await s.commit()
             await asyncio.sleep(3)
     log.info("slot %s: %d yangi, %d qayta", slot, len(fresh), len(reposts))
@@ -213,24 +229,12 @@ async def send_to_channel(bot: Bot, st: dict, p: Property, kind: str):
     return msg
 
 
-# ---------- Ko'rishlar soni ----------
-
-async def views_once() -> None:
-    if not await redis.exists("nihol:views"):
-        return
-    await redis.rename("nihol:views", "nihol:views:flush")  # atomik: yangi ko'rishlar yo'qolmaydi
-    data = await redis.hgetall("nihol:views:flush")
-    await redis.delete("nihol:views:flush")
-    async with session_scope() as s:
-        for pid, n in data.items():
-            await s.execute(update(Property).where(Property.id == int(pid))
-                            .values(views_count=Property.views_count + int(n)))
-
-
 # ---------- Uy ishlari ----------
 
 async def house_once() -> None:
-    now = datetime.now(timezone.utc)
+    await heartbeat("worker")
+    await kv_cleanup()
+    now = datetime.now(UTC)
     st = await load_all()
     async with session_scope() as s:
         # 1) Lidga javob berilmagan (SLA) — adminga bir marta ogohlantirish
@@ -238,7 +242,7 @@ async def house_once() -> None:
             Lead.stage == "new", Lead.created_at < now - timedelta(minutes=st["lead_sla_minutes"]),
             Lead.created_at > now - timedelta(days=2)))).unique().scalars().all()
         for lead in late:
-            if await redis.set(f"nihol:sla:{lead.id}", 1, nx=True, ex=86400 * 3):
+            if await once(f"sla:{lead.id}", 86400 * 3):
                 who = escape(lead.agent.full_name) if lead.agent else "biriktirilmagan"
                 await notify(f"⏰ Lid #{lead.id} ga {st['lead_sla_minutes']} daqiqadan beri javob berilmadi.\n"
                              f"📞 {lead.phone} · Agent: {who}", lead_id=lead.id)
@@ -262,18 +266,18 @@ async def house_once() -> None:
             v.reminded = True
 
         # 3) Obunalar: yangi chiqqan e'lonlarni saqlangan qidiruvlarga moslash
-        since_raw = await redis.get("nihol:match:since")
-        since = datetime.fromisoformat(since_raw.decode()) if since_raw else now - timedelta(minutes=10)
+        since_raw = await kv_get("match:since")
+        since = datetime.fromisoformat(since_raw) if since_raw else now - timedelta(minutes=10)
         new_props = (await s.execute(select(Property).where(
             Property.status == "published", Property.published_at > since))).unique().scalars().all()
-        await redis.set("nihol:match:since", now.isoformat())
+        await kv_set("match:since", now.isoformat())
         if new_props:
             subs = (await s.execute(select(SavedSearch, User).join(User, User.id == SavedSearch.user_id)
                                     .where(SavedSearch.is_active.is_(True), User.is_blocked.is_(False)))).all()
             for ss, user in subs:
                 f = catalog.Filters.from_query(ss.params)
                 for p in new_props:
-                    if _matches(f, p) and await redis.set(f"nihol:matched:{user.id}:{p.id}", 1, nx=True, ex=86400 * 30):
+                    if _matches(f, p) and await once(f"matched:{user.id}:{p.id}", 86400 * 30):
                         await notify(f"🔔 Siz qidirgan uy chiqdi!\n\n{catalog.caption(p, get_env().base_url)}",
                                      chat_id=user.tg_id)
 
@@ -292,7 +296,7 @@ async def house_once() -> None:
 
     # 5) Disk
     usage = disk_usage_percent()
-    if usage >= st["disk_alert_percent"] and await redis.set("nihol:diskalert", 1, nx=True, ex=6 * 3600):
+    if usage >= st["disk_alert_percent"] and await once("diskalert", 6 * 3600):
         await notify(f"💾 Disk {usage}% to'ldi! Sotilgan e'lonlar medialarini saqlash muddatini qisqartiring "
                      "yoki diskni kengaytiring.")
 
@@ -311,7 +315,6 @@ async def main() -> None:
         forever("media", media_once, 0),
         forever("notify", notify_once, 0),
         forever("channel", channel_once, 30),
-        forever("views", views_once, 60),
         forever("house", house_once, 60),
     )
 

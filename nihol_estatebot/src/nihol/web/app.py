@@ -1,12 +1,14 @@
 """FastAPI ilova: ommaviy sayt + admin panel + healthcheck.
 
 Yuklamaga chidamlilik:
-  * nginx statik va media fayllarni o'zi beradi, sahifalarni 10 soniya micro-cache qiladi;
-  * ilova ichida tayyor HTML Redis'da keshlanadi (e'lon o'zgarsa kesh avtomatik yangilanadi);
-  * ko'rishlar soni Redis'da yig'iladi, bazaga worker har daqiqada bir marta yozadi.
+  * Caddy statik va media fayllarni o'zi beradi (Python'ga yetib kelmaydi);
+  * tayyor HTML har bir jarayon xotirasida keshlanadi (e'lon o'zgarsa kesh avtomatik yangilanadi);
+  * ko'rishlar soni xotirada yig'iladi va bazaga har 30 soniyada bitta tranzaksiyada yoziladi.
 """
 from __future__ import annotations
 
+import asyncio
+import logging
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,11 +17,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 
 from nihol import __version__
-from nihol.cache import redis
+from nihol.cache import heartbeat, ping
 from nihol.config import get_env
 from nihol.db import engine
 from nihol.services import catalog
@@ -52,11 +53,26 @@ def local_time(dt, fmt: str = "%d.%m %H:%M") -> str:
 templates.env.filters["local"] = local_time
 
 
+async def _background() -> None:
+    """Ko'rishlarni bazaga yozish va "tirikman" belgisi (har 30 s)."""
+    from nihol.web.site import flush_views
+    while True:
+        await asyncio.sleep(30)
+        try:
+            await flush_views()
+            await heartbeat("web")
+        except Exception:
+            logging.getLogger("nihol.web").exception("fon vazifasi xatosi")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    task = asyncio.create_task(_background())
     yield
+    task.cancel()
+    from nihol.web.site import flush_views
+    await flush_views()  # to'xtashda yig'ilgan ko'rishlar yo'qolmasin
     await engine.dispose()
-    await redis.aclose()
 
 
 def create_app() -> FastAPI:
@@ -68,9 +84,9 @@ def create_app() -> FastAPI:
         path="/admin",
     )
     app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
-    if env.debug:  # prod'da /media ni nginx beradi
-        env.media_root.mkdir(parents=True, exist_ok=True)
-        app.mount("/media", StaticFiles(directory=env.media_root), name="media")
+    # Serverda /media ni Caddy o'zi beradi (so'rov bu yerga yetib kelmaydi); noutbukda esa ilova beradi
+    env.media_root.mkdir(parents=True, exist_ok=True)
+    app.mount("/media", StaticFiles(directory=env.media_root), name="media")
 
     from nihol.web import admin, site
     app.include_router(site.router)
@@ -78,9 +94,7 @@ def create_app() -> FastAPI:
 
     @app.get("/health")
     async def health():
-        async with engine.connect() as c:
-            await c.execute(text("select 1"))
-        await redis.ping()
+        await ping()
         return JSONResponse({"ok": True, "version": __version__})
 
     return app

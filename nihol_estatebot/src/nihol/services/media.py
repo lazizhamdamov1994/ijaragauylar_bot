@@ -75,8 +75,11 @@ async def process_video(src: Path, rel_path: str, max_sec: int) -> dict:
     out = media_root() / f"{rel_path}.mp4"
     poster = media_root() / f"{rel_path}_poster.webp"
     out.parent.mkdir(parents=True, exist_ok=True)
+    if not shutil.which("ffmpeg"):
+        raise RuntimeError("ffmpeg o'rnatilmagan: video qayta ishlanmadi (rasmlar ishlayveradi)")
+    nice = ["nice", "-n", "15"] if shutil.which("nice") else []  # Windows'da nice yo'q
     cmd = [
-        "nice", "-n", "15", "ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-t", str(max_sec),
+        *nice, "ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-t", str(max_sec),
         "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
         "-threads", "1", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out),
     ]

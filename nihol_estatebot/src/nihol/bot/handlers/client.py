@@ -14,7 +14,17 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from nihol.bot.common import (
-    B_CANCEL, B_CATALOG, B_CONTACT, B_FAVS, B_SEARCH, B_SELL, cancel_kb, ikb, main_menu, send_album, send_card,
+    B_CANCEL,
+    B_CATALOG,
+    B_CONTACT,
+    B_FAVS,
+    B_SEARCH,
+    B_SELL,
+    cancel_kb,
+    ikb,
+    main_menu,
+    send_album,
+    send_card,
 )
 from nihol.config import get_env
 from nihol.models import Agent, Favorite, Property, SavedSearch, User, Viewing

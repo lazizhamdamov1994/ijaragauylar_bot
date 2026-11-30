@@ -2,11 +2,22 @@
 from __future__ import annotations
 
 import enum
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import (
-    BigInteger, Boolean, DateTime, Float, ForeignKey, Index, Integer, JSON,
-    String, Text, UniqueConstraint, func,
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    TypeDecorator,
+    UniqueConstraint,
+    func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -14,14 +25,37 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 
+class UTCDateTime(TypeDecorator):
+    """Vaqt bazada doim UTC da saqlanadi va Python'ga doim "aware" (tz bilan) qaytadi.
+
+    SQLite vaqt mintaqasini saqlamaydi — shu tur bo'lmasa naive/aware aralashib xato beradi.
+    PostgreSQL'da ham bir xil ishlaydi.
+    """
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=UTC)
+        value = value.astimezone(UTC)
+        return value.replace(tzinfo=None) if dialect.name == "sqlite" else value
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 class Base(DeclarativeBase):
     pass
 
 
 class TimestampMixin:
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+        UTCDateTime(), server_default=func.now(), onupdate=func.now()
     )
 
 
@@ -88,7 +122,7 @@ class Agent(TimestampMixin, Base):
     target_deals: Mapped[int] = mapped_column(Integer, default=0)
     commission_percent: Mapped[float] = mapped_column(Float, default=0)
 
-    last_assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_assigned_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     districts: Mapped[list | None] = mapped_column(JSONType)  # tuman bo'yicha taqsimlash uchun
 
 
@@ -138,9 +172,9 @@ class Property(TimestampMixin, Base):
     agent: Mapped[Agent | None] = relationship(lazy="joined")
 
     views_count: Mapped[int] = mapped_column(Integer, default=0)
-    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    sold_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    last_posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    sold_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_posted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     post_count: Mapped[int] = mapped_column(Integer, default=0)
 
     media: Mapped[list[PropertyMedia]] = relationship(
@@ -181,7 +215,7 @@ class PropertyMedia(Base):
     height: Mapped[int | None] = mapped_column(Integer)
     duration_sec: Mapped[int | None] = mapped_column(Integer)
     error: Mapped[str | None] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
     def url(self, size: str = "md") -> str | None:
         if not self.path:
@@ -211,8 +245,8 @@ class Lead(TimestampMixin, Base):
     agent: Mapped[Agent | None] = relationship(lazy="joined")
 
     deal_amount_usd: Mapped[int | None] = mapped_column(Integer)
-    first_contact_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # javob tezligi KPI
-    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    first_contact_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # javob tezligi KPI
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
     __table_args__ = (Index("ix_lead_agent_created", "agent_id", "created_at"),)
 
@@ -226,7 +260,7 @@ class LeadEvent(Base):
     agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"))
     type: Mapped[str] = mapped_column(String(24))  # stage | note | call | assign
     text: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
 
 class Viewing(TimestampMixin, Base):
@@ -237,7 +271,7 @@ class Viewing(TimestampMixin, Base):
     lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"), index=True)
     property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"))
     agent_id: Mapped[int | None] = mapped_column(ForeignKey("agents.id", ondelete="SET NULL"), index=True)
-    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    scheduled_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
     status: Mapped[str] = mapped_column(String(12), default="planned")  # planned|done|cancelled|no_show
     reminded: Mapped[bool] = mapped_column(Boolean, default=False)
 
@@ -246,7 +280,7 @@ class Favorite(Base):
     __tablename__ = "favorites"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     property_id: Mapped[int] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"), primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
 
 class SavedSearch(Base):
@@ -257,7 +291,7 @@ class SavedSearch(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     params: Mapped[dict] = mapped_column(JSONType)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
 
 class ChannelPost(Base):
@@ -269,7 +303,7 @@ class ChannelPost(Base):
     message_id: Mapped[int] = mapped_column(BigInteger)
     kind: Mapped[str] = mapped_column(String(8))  # new | repost
     slot: Mapped[str] = mapped_column(String(16))  # "2026-11-30 09:00" — bitta slot ikki marta ishlamasligi uchun
-    posted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    posted_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now())
 
     __table_args__ = (UniqueConstraint("property_id", "slot", name="uq_post_prop_slot"),)
 
@@ -281,4 +315,31 @@ class Setting(Base):
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(Text)  # JSON matn yoki shifrlangan matn
     is_secret: Mapped[bool] = mapped_column(Boolean, default=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now(), onupdate=func.now())
+
+
+class KV(Base):
+    """Kalit-qiymat ombori (muddatli): kesh, rate limit, bir martalik bayroqlar, bot holati (FSM).
+
+    Redis o'rnini bosadi — alohida servis kerak emas. expires_at — epoch soniyalarda (None = muddatsiz).
+    """
+    __tablename__ = "kv"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    value: Mapped[str | None] = mapped_column(Text)
+    num: Mapped[int] = mapped_column(BigInteger, default=0)
+    expires_at: Mapped[float | None] = mapped_column(Float, index=True)
+
+
+class Job(Base):
+    """Fon vazifalari navbati (media qayta ishlash, Telegram xabarlari, webhooklar)."""
+    __tablename__ = "jobs"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    queue: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[str] = mapped_column(Text)
+    available_at: Mapped[float] = mapped_column(Float)  # epoch: shu vaqtdan oldin olinmaydi (qayta urinish)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[float] = mapped_column(Float)
+
+    __table_args__ = (Index("ix_jobs_queue", "queue", "available_at", "id"),)

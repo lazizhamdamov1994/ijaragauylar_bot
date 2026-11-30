@@ -1,71 +1,30 @@
 # Nihol Estate — bitta serverda to'liq tizim (2 vCPU / 4 GB RAM uchun sozlangan).
 # Ishga tushirish:  docker compose up -d --build
-# Har bir servisga xotira chegarasi qo'yilgan: bittasi "shishsa" ham server qotmaydi.
+#
+# Alohida baza va Redis servisi YO'Q: hamma ma'lumot `data` hajmidagi bitta SQLite faylida (data/nihol.db),
+# rasm/videolar data/media da. Zaxira — bitta papka. Har servisga xotira chegarasi qo'yilgan.
 
 x-app: &app
   build: .
   image: nihol-app
   env_file: .env
-  environment:
-    DATABASE_URL: postgresql+asyncpg://nihol:${POSTGRES_PASSWORD}@db:5432/nihol
-    REDIS_URL: redis://redis:6379/0
-    MEDIA_ROOT: /data/media
   volumes:
-    - media:/data/media
+    - data:/app/data          # baza + media + zaxiralar
   restart: unless-stopped
   depends_on:
-    db: { condition: service_healthy }
-    redis: { condition: service_healthy }
     migrate: { condition: service_completed_successfully }
   logging: &logging
     driver: json-file
     options: { max-size: "20m", max-file: "3" }   # loglar diskni to'ldirmaydi
 
 services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: nihol
-      POSTGRES_USER: nihol
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    command: >
-      postgres -c shared_buffers=256MB -c effective_cache_size=1GB -c work_mem=8MB
-               -c maintenance_work_mem=64MB -c max_connections=80 -c random_page_cost=1.1
-               -c log_min_duration_statement=500
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./backups:/backups
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nihol -d nihol"]
-      interval: 5s
-      retries: 10
-    restart: unless-stopped
-    mem_limit: 900m
-    logging: *logging
-
-  redis:
-    image: valkey/valkey:8-alpine   # Redis bilan 100% mos, ochiq litsenziyali
-    # volatile-lru: xotira to'lsa faqat muddatli kesh kalitlari o'chadi, navbatlar (lid, media) hech qachon o'chmaydi
-    command: valkey-server --appendonly yes --maxmemory 128mb --maxmemory-policy volatile-lru
-    volumes:
-      - redisdata:/data
-    healthcheck:
-      test: ["CMD", "valkey-cli", "ping"]
-      interval: 5s
-      retries: 10
-    restart: unless-stopped
-    mem_limit: 200m
-    logging: *logging
-
   migrate:
     image: nihol-app
     build: .
     env_file: .env
-    environment:
-      DATABASE_URL: postgresql+asyncpg://nihol:${POSTGRES_PASSWORD}@db:5432/nihol
+    volumes:
+      - data:/app/data
     command: alembic upgrade head
-    depends_on:
-      db: { condition: service_healthy }
     restart: "no"
 
   web:
@@ -101,7 +60,7 @@ services:
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./src/nihol/web/static:/srv/static:ro
-      - media:/srv/media:ro
+      - data:/srv/data:ro
       - caddydata:/data
     depends_on: [web]
     restart: unless-stopped
@@ -109,7 +68,5 @@ services:
     logging: *logging
 
 volumes:
-  pgdata:
-  redisdata:
-  media:
+  data:
   caddydata:

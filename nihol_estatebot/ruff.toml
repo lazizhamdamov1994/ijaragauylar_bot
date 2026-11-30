@@ -1,0 +1,15 @@
+line-length = 140
+target-version = "py312"
+src = ["src"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# B008: FastAPI'ning Depends()/Form() standart qiymatlari — bu FastAPI'ning odatiy uslubi
+# E731: testlardagi qisqa lambda
+ignore = ["B008", "E731", "UP042"]  # UP042: (str, Enum) — SQLAlchemy bilan ataylab shunday
+
+[lint.isort]
+known-first-party = ["nihol"]
+
+[lint.per-file-ignores]
+"tests/*" = ["E501"]

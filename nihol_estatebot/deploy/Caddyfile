@@ -22,7 +22,7 @@
 
 	# Rasmlar va videolar: nomi o'zgarmaydi -> 1 yillik kesh
 	handle_path /media/* {
-		root * /srv/media
+		root * /srv/data/media
 		header Cache-Control "public, max-age=31536000, immutable"
 		file_server
 	}

@@ -2,18 +2,26 @@
 from __future__ import annotations
 
 import io
-from typing import Any, Awaitable, Callable
+import time
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 from aiogram import BaseMiddleware, Bot
 from aiogram.types import (
-    BufferedInputFile, FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, KeyboardButton,
-    Message, ReplyKeyboardMarkup, TelegramObject,
+    BufferedInputFile,
+    FSInputFile,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputMediaPhoto,
+    KeyboardButton,
+    Message,
+    ReplyKeyboardMarkup,
+    TelegramObject,
 )
 from PIL import Image
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from nihol.cache import redis
 from nihol.config import get_env
 from nihol.db import SessionLocal
 from nihol.models import Agent, Property, PropertyMedia, User
@@ -79,16 +87,23 @@ async def _upsert_user(s: AsyncSession, tg) -> User:
     return user
 
 
+_NOT_AGENT: dict[int, float] = {}  # oddiy mijozlar uchun bazaga har safar bormaslik (60 s)
+
+
 async def get_agent(s: AsyncSession, tg_id: int) -> Agent | None:
-    key = f"nihol:agent:{tg_id}"
-    cached = await redis.get(key)
-    if cached == b"0":
+    if _NOT_AGENT.get(tg_id, 0) > time.monotonic():
         return None
     agent = (await s.execute(
         select(Agent).where(Agent.tg_id == tg_id, Agent.is_active.is_(True)))).scalars().first()
     if not agent:
-        await redis.set(key, b"0", ex=60)
+        if len(_NOT_AGENT) > 50_000:
+            _NOT_AGENT.clear()
+        _NOT_AGENT[tg_id] = time.monotonic() + 60
     return agent
+
+
+def forget_agent_cache() -> None:
+    _NOT_AGENT.clear()
 
 
 # ---------- E'lon kartochkasi ----------
@@ -117,7 +132,7 @@ def photo_input(m) -> str | BufferedInputFile:
 async def remember_ids(media: list, messages: list[Message]) -> None:
     """Yuborilgan rasmlarning file_id sini bazaga yozadi — keyingi safar fayl qayta yuklanmaydi."""
     changed = {}
-    for m, msg in zip(media, messages):
+    for m, msg in zip(media, messages, strict=False):
         if not m.tg_file_id and msg.photo:
             changed[m.id] = msg.photo[-1].file_id
     if changed:

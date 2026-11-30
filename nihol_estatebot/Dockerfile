@@ -15,5 +15,6 @@ COPY alembic.ini .
 COPY migrations ./migrations
 COPY src ./src
 
-RUN mkdir -p /data/media && chown -R app:app /data
+COPY run.py .
+RUN mkdir -p /app/data/media && chown -R app:app /app/data
 USER app

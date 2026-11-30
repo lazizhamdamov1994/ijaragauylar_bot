@@ -1,14 +1,14 @@
 """initial schema
 
-Revision ID: fb47a981f4d0
+Revision ID: 139e11b1e809
 Revises: 
-Create Date: 2026-11-30 19:13:03.807750
+Create Date: 2026-11-30 14:51:38.576106
 """
 from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision = 'fb47a981f4d0'
+revision = '139e11b1e809'
 down_revision = None
 branch_labels = None
 depends_on = None
@@ -31,17 +31,39 @@ def upgrade() -> None:
     sa.Column('commission_percent', sa.Float(), nullable=False),
     sa.Column('last_assigned_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('districts', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('login'),
     sa.UniqueConstraint('tg_id')
     )
+    op.create_table('jobs',
+    sa.Column('id', sa.Integer(), autoincrement=True, nullable=False),
+    sa.Column('queue', sa.String(length=32), nullable=False),
+    sa.Column('payload', sa.Text(), nullable=False),
+    sa.Column('available_at', sa.Float(), nullable=False),
+    sa.Column('attempts', sa.Integer(), nullable=False),
+    sa.Column('created_at', sa.Float(), nullable=False),
+    sa.PrimaryKeyConstraint('id')
+    )
+    with op.batch_alter_table('jobs', schema=None) as batch_op:
+        batch_op.create_index('ix_jobs_queue', ['queue', 'available_at', 'id'], unique=False)
+
+    op.create_table('kv',
+    sa.Column('key', sa.String(length=200), nullable=False),
+    sa.Column('value', sa.Text(), nullable=True),
+    sa.Column('num', sa.BigInteger(), nullable=False),
+    sa.Column('expires_at', sa.Float(), nullable=True),
+    sa.PrimaryKeyConstraint('key')
+    )
+    with op.batch_alter_table('kv', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_kv_expires_at'), ['expires_at'], unique=False)
+
     op.create_table('settings',
     sa.Column('key', sa.String(length=64), nullable=False),
     sa.Column('value', sa.Text(), nullable=False),
     sa.Column('is_secret', sa.Boolean(), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.PrimaryKeyConstraint('key')
     )
     op.create_table('users',
@@ -52,8 +74,8 @@ def upgrade() -> None:
     sa.Column('phone', sa.String(length=32), nullable=True),
     sa.Column('lang', sa.String(length=2), nullable=False),
     sa.Column('is_blocked', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('tg_id')
     )
@@ -86,24 +108,28 @@ def upgrade() -> None:
     sa.Column('sold_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_posted_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('post_count', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index('ix_prop_catalog', 'properties', ['status', 'prop_type', 'district', 'price_usd'], unique=False)
-    op.create_index('ix_prop_rooms', 'properties', ['rooms'], unique=False)
-    op.create_index('ix_prop_status_pub', 'properties', ['status', 'published_at'], unique=False)
+    with op.batch_alter_table('properties', schema=None) as batch_op:
+        batch_op.create_index('ix_prop_catalog', ['status', 'prop_type', 'district', 'price_usd'], unique=False)
+        batch_op.create_index('ix_prop_rooms', ['rooms'], unique=False)
+        batch_op.create_index('ix_prop_status_pub', ['status', 'published_at'], unique=False)
+
     op.create_table('saved_searches',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('params', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=False),
     sa.Column('is_active', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index(op.f('ix_saved_searches_user_id'), 'saved_searches', ['user_id'], unique=False)
+    with op.batch_alter_table('saved_searches', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_saved_searches_user_id'), ['user_id'], unique=False)
+
     op.create_table('channel_posts',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('property_id', sa.Integer(), nullable=False),
@@ -111,16 +137,18 @@ def upgrade() -> None:
     sa.Column('message_id', sa.BigInteger(), nullable=False),
     sa.Column('kind', sa.String(length=8), nullable=False),
     sa.Column('slot', sa.String(length=16), nullable=False),
-    sa.Column('posted_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('posted_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.ForeignKeyConstraint(['property_id'], ['properties.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('property_id', 'slot', name='uq_post_prop_slot')
     )
-    op.create_index(op.f('ix_channel_posts_property_id'), 'channel_posts', ['property_id'], unique=False)
+    with op.batch_alter_table('channel_posts', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_channel_posts_property_id'), ['property_id'], unique=False)
+
     op.create_table('favorites',
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('property_id', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.ForeignKeyConstraint(['property_id'], ['properties.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('user_id', 'property_id')
@@ -140,17 +168,19 @@ def upgrade() -> None:
     sa.Column('deal_amount_usd', sa.Integer(), nullable=True),
     sa.Column('first_contact_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('closed_at', sa.DateTime(timezone=True), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['property_id'], ['properties.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='SET NULL'),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index('ix_lead_agent_created', 'leads', ['agent_id', 'created_at'], unique=False)
-    op.create_index(op.f('ix_leads_agent_id'), 'leads', ['agent_id'], unique=False)
-    op.create_index(op.f('ix_leads_property_id'), 'leads', ['property_id'], unique=False)
-    op.create_index(op.f('ix_leads_stage'), 'leads', ['stage'], unique=False)
+    with op.batch_alter_table('leads', schema=None) as batch_op:
+        batch_op.create_index('ix_lead_agent_created', ['agent_id', 'created_at'], unique=False)
+        batch_op.create_index(batch_op.f('ix_leads_agent_id'), ['agent_id'], unique=False)
+        batch_op.create_index(batch_op.f('ix_leads_property_id'), ['property_id'], unique=False)
+        batch_op.create_index(batch_op.f('ix_leads_stage'), ['stage'], unique=False)
+
     op.create_table('property_media',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('property_id', sa.Integer(), nullable=False),
@@ -166,24 +196,28 @@ def upgrade() -> None:
     sa.Column('height', sa.Integer(), nullable=True),
     sa.Column('duration_sec', sa.Integer(), nullable=True),
     sa.Column('error', sa.String(length=255), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.ForeignKeyConstraint(['property_id'], ['properties.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index(op.f('ix_property_media_property_id'), 'property_media', ['property_id'], unique=False)
-    op.create_index(op.f('ix_property_media_sha256'), 'property_media', ['sha256'], unique=False)
+    with op.batch_alter_table('property_media', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_property_media_property_id'), ['property_id'], unique=False)
+        batch_op.create_index(batch_op.f('ix_property_media_sha256'), ['sha256'], unique=False)
+
     op.create_table('lead_events',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('lead_id', sa.Integer(), nullable=False),
     sa.Column('agent_id', sa.Integer(), nullable=True),
     sa.Column('type', sa.String(length=24), nullable=False),
     sa.Column('text', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['lead_id'], ['leads.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index(op.f('ix_lead_events_lead_id'), 'lead_events', ['lead_id'], unique=False)
+    with op.batch_alter_table('lead_events', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_lead_events_lead_id'), ['lead_id'], unique=False)
+
     op.create_table('viewings',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('lead_id', sa.Integer(), nullable=False),
@@ -192,45 +226,69 @@ def upgrade() -> None:
     sa.Column('scheduled_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('status', sa.String(length=12), nullable=False),
     sa.Column('reminded', sa.Boolean(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), server_default=sa.text('(CURRENT_TIMESTAMP)'), nullable=False),
     sa.ForeignKeyConstraint(['agent_id'], ['agents.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['lead_id'], ['leads.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['property_id'], ['properties.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
-    op.create_index(op.f('ix_viewings_agent_id'), 'viewings', ['agent_id'], unique=False)
-    op.create_index(op.f('ix_viewings_lead_id'), 'viewings', ['lead_id'], unique=False)
-    op.create_index(op.f('ix_viewings_scheduled_at'), 'viewings', ['scheduled_at'], unique=False)
+    with op.batch_alter_table('viewings', schema=None) as batch_op:
+        batch_op.create_index(batch_op.f('ix_viewings_agent_id'), ['agent_id'], unique=False)
+        batch_op.create_index(batch_op.f('ix_viewings_lead_id'), ['lead_id'], unique=False)
+        batch_op.create_index(batch_op.f('ix_viewings_scheduled_at'), ['scheduled_at'], unique=False)
+
     # ### end Alembic commands ###
 
 
 def downgrade() -> None:
     # ### commands auto generated by Alembic - please adjust! ###
-    op.drop_index(op.f('ix_viewings_scheduled_at'), table_name='viewings')
-    op.drop_index(op.f('ix_viewings_lead_id'), table_name='viewings')
-    op.drop_index(op.f('ix_viewings_agent_id'), table_name='viewings')
+    with op.batch_alter_table('viewings', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_viewings_scheduled_at'))
+        batch_op.drop_index(batch_op.f('ix_viewings_lead_id'))
+        batch_op.drop_index(batch_op.f('ix_viewings_agent_id'))
+
     op.drop_table('viewings')
-    op.drop_index(op.f('ix_lead_events_lead_id'), table_name='lead_events')
+    with op.batch_alter_table('lead_events', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_lead_events_lead_id'))
+
     op.drop_table('lead_events')
-    op.drop_index(op.f('ix_property_media_sha256'), table_name='property_media')
-    op.drop_index(op.f('ix_property_media_property_id'), table_name='property_media')
+    with op.batch_alter_table('property_media', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_property_media_sha256'))
+        batch_op.drop_index(batch_op.f('ix_property_media_property_id'))
+
     op.drop_table('property_media')
-    op.drop_index(op.f('ix_leads_stage'), table_name='leads')
-    op.drop_index(op.f('ix_leads_property_id'), table_name='leads')
-    op.drop_index(op.f('ix_leads_agent_id'), table_name='leads')
-    op.drop_index('ix_lead_agent_created', table_name='leads')
+    with op.batch_alter_table('leads', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_leads_stage'))
+        batch_op.drop_index(batch_op.f('ix_leads_property_id'))
+        batch_op.drop_index(batch_op.f('ix_leads_agent_id'))
+        batch_op.drop_index('ix_lead_agent_created')
+
     op.drop_table('leads')
     op.drop_table('favorites')
-    op.drop_index(op.f('ix_channel_posts_property_id'), table_name='channel_posts')
+    with op.batch_alter_table('channel_posts', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_channel_posts_property_id'))
+
     op.drop_table('channel_posts')
-    op.drop_index(op.f('ix_saved_searches_user_id'), table_name='saved_searches')
+    with op.batch_alter_table('saved_searches', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_saved_searches_user_id'))
+
     op.drop_table('saved_searches')
-    op.drop_index('ix_prop_status_pub', table_name='properties')
-    op.drop_index('ix_prop_rooms', table_name='properties')
-    op.drop_index('ix_prop_catalog', table_name='properties')
+    with op.batch_alter_table('properties', schema=None) as batch_op:
+        batch_op.drop_index('ix_prop_status_pub')
+        batch_op.drop_index('ix_prop_rooms')
+        batch_op.drop_index('ix_prop_catalog')
+
     op.drop_table('properties')
     op.drop_table('users')
     op.drop_table('settings')
+    with op.batch_alter_table('kv', schema=None) as batch_op:
+        batch_op.drop_index(batch_op.f('ix_kv_expires_at'))
+
+    op.drop_table('kv')
+    with op.batch_alter_table('jobs', schema=None) as batch_op:
+        batch_op.drop_index('ix_jobs_queue')
+
+    op.drop_table('jobs')
     op.drop_table('agents')
     # ### end Alembic commands ###
