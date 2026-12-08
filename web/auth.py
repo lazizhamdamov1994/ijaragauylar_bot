@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import secrets
 import time
+import urllib.parse
 from collections import defaultdict
 
 from fastapi import Depends, HTTPException, Request, status
@@ -83,6 +84,48 @@ def verify_telegram_auth(params: dict) -> bool:
     if time.time() - auth_date > 86400:
         return False
     return True
+
+
+# ============================= TELEGRAM WEBAPP (Mini App) TEKSHIRUVI =============================
+#
+# Telegram Mini App (WebApp) ochilganda `Telegram.WebApp.initData` degan
+# IMZOLANGAN satr beriladi - bu Login Widget BILAN BIR XIL emas, BOSHQA
+# (lekin shunga o'xshash) algoritm ishlatadi: maxfiy kalit BOT_TOKEN'ning
+# o'zi emas, balki "WebAppData" so'zi bilan HMAC-SHA256 qilib olinadi.
+# Shu satrni QAYTA hisoblab solishtiramiz - faqat shu orqali WebApp ichidan
+# kelgan so'rov HAQIQATDA qaysi Telegram foydalanuvchisiga tegishli ekanini
+# ishonchli (soxtalashtirib bo'lmaydigan) tarzda bilib olamiz.
+
+def verify_webapp_init_data(init_data: str, max_age_seconds: int = 86400):
+    """To'g'ri bo'lsa - ichidagi `user` maydonini (dict: id/first_name/
+    username va h.k.) qaytaradi, noto'g'ri/eskirgan bo'lsa - None."""
+    if not BOT_TOKEN or not init_data:
+        return None
+    try:
+        parsed = dict(urllib.parse.parse_qsl(init_data, strict_parsing=True))
+    except ValueError:
+        return None
+    check_hash = parsed.pop("hash", None)
+    if not check_hash:
+        return None
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
+    secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+    computed = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(computed, check_hash):
+        return None
+    try:
+        auth_date = int(parsed.get("auth_date", 0))
+    except (TypeError, ValueError):
+        return None
+    if time.time() - auth_date > max_age_seconds:
+        return None
+    try:
+        user = _json.loads(parsed.get("user", "{}"))
+    except (TypeError, ValueError):
+        return None
+    if not user.get("id"):
+        return None
+    return user
 
 
 def create_session_token(uid: int, first_name: str, username: str) -> str:

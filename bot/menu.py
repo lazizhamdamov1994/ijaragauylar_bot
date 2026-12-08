@@ -187,7 +187,11 @@ async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, li
     active, expire = is_subscribed(user_id)
     if admin:
         active = True  # Admin uchun har doim cheksiz - obuna holatidan qat'iy nazar.
-    has_free = user_free_used(user_id) < user_free_limit(user_id)
+    # MUHIM: bonus_views - Omad g'ildiragidan yutilgan "1 marta bepul
+    # ko'rish" yutuqlari (alohida hisoblanadi - yangi foydalanuvchining
+    # standart sinov limitini "yemaydi").
+    has_bonus = user_bonus_views(user_id) > 0
+    has_free = has_bonus or user_free_used(user_id) < user_free_limit(user_id)
 
     if not active and not has_free:
         log_paywall_hit(user_id, listing_id)
@@ -211,9 +215,13 @@ async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, li
 
     free_note = ""
     if not active:
-        consume_free_view(user_id)
-        left = user_free_limit(user_id) - user_free_used(user_id)
-        free_note = f"\n\n<i>\U0001F381 Bu \u2014 sizning bepul ko'rishingiz. Yana {max(left,0)} ta bepul ko'rishingiz qoldi.</i>"
+        if has_bonus:
+            consume_bonus_view(user_id)
+            free_note = "\n\n<i>\U0001F3B0 Bu \u2014 Omad g'ildiragidan yutgan bepul ko'rishingiz edi.</i>"
+        else:
+            consume_free_view(user_id)
+            left = user_free_limit(user_id) - user_free_used(user_id)
+            free_note = f"\n\n<i>\U0001F381 Bu \u2014 sizning bepul ko'rishingiz. Yana {max(left,0)} ta bepul ko'rishingiz qoldi.</i>"
 
     log_phone_reveal(user_id, listing_id)
     if not admin and not is_staff(user_id):

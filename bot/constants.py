@@ -198,10 +198,45 @@ SETTINGS_FIELDS = {
         "hint": "Bitta foydalanuvchi bir kunda nechta marta \"omadini sinashi\" mumkinligini yozing. Masalan: 3",
         "kind": "int",
     },
-    "lucky_wheel_prize_weights": {
-        "label": "\U0001F3B0 Omad g'ildiragi - yutuqlar va ehtimollik",
-        "hint": "Format: \"kun:og'irlik\" juftliklari vergul bilan, masalan \"0:85,1:10,5:4,30:1\" - bu yerda \"0\" hech narsa yutmaslikni bildiradi, qolganlari bepul Limit kunlarini. Raqamlar nisbiy og'irlik (yig'indisi 100 bo'lishi shart emas) - kattaroq raqam = ko'proq ehtimollik. Ehtiyot bo'ling: yutuq og'irliklarini oshirish xarajatni oshiradi.",
-        "kind": "text_long",
+    "lucky_wheel_daily_cap_limit1": {
+        "label": "\U0001F3B0 1-kunlik Limit - kuniga nechta kishi yutishi mumkin",
+        "hint": "Shu sondan ortiq kishi bugun 1 kunlik bepul Limit yutolmaydi (necha kishi o'ynashidan qat'iy nazar). Masalan: 2",
+        "kind": "int",
+    },
+    "lucky_wheel_daily_cap_view1": {
+        "label": "\U0001F3B0 Bitta bepul ko'rish - kuniga nechta kishi yutishi mumkin",
+        "hint": "Shu sondan ortiq kishi bugun \"1 marta bepul telefon ko'rish\" yutolmaydi. Masalan: 2",
+        "kind": "int",
+    },
+    "lucky_wheel_weekly_cap_limit5": {
+        "label": "\U0001F3B0 5-kunlik Limit - haftasiga nechta kishi yutishi mumkin",
+        "hint": "Faqat hafta oxirida (shanba/yakshanba) berilishi mumkin. Masalan: 1",
+        "kind": "int",
+    },
+    "lucky_wheel_monthly_cap_limit30": {
+        "label": "\U0001F3B0 30-kunlik SUPER yutuq - oyiga nechta kishi yutishi mumkin",
+        "hint": "Oyda shu sondan ortiq kishi 30 kunlik Limit yutolmaydi. Masalan: 1",
+        "kind": "int",
+    },
+    "lucky_wheel_chance_limit1": {
+        "label": "\U0001F3B0 1-kunlik Limit - har urinishdagi ehtimollik (%)",
+        "hint": "Yuqoridagi kunlik joy hali bo'sh bo'lsa, har bir urinishda shu foiz bilan yutuq chiqadi. Masalan: 3",
+        "kind": "text",
+    },
+    "lucky_wheel_chance_view1": {
+        "label": "\U0001F3B0 Bitta bepul ko'rish - har urinishdagi ehtimollik (%)",
+        "hint": "Masalan: 3",
+        "kind": "text",
+    },
+    "lucky_wheel_chance_limit5": {
+        "label": "\U0001F3B0 5-kunlik Limit - har urinishdagi ehtimollik (%)",
+        "hint": "Faqat hafta oxirida ishlaydi. Masalan: 0.5",
+        "kind": "text",
+    },
+    "lucky_wheel_chance_limit30": {
+        "label": "\U0001F3B0 30-kunlik SUPER yutuq - har urinishdagi ehtimollik (%)",
+        "hint": "Juda kam qiymat tavsiya qilinadi. Masalan: 0.1",
+        "kind": "text",
     },
     "ai_market_digest_enabled": {
         "label": "\U0001F4F0 Kunlik AI bozor tahlili posti",

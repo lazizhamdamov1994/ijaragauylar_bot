@@ -45,6 +45,11 @@ from common.db import (  # noqa: E402
     get_testimonial,
     update_testimonial_status,
     set_testimonial_channel_post,
+    user_bonus_views,
+    grant_bonus_view,
+    consume_bonus_view,
+    count_prize_winners_since,
+    user_already_won_today,
 )
 
 

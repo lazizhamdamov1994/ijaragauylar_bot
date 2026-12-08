@@ -86,7 +86,21 @@ DEFAULT_SETTINGS = {
     "lucky_wheel_enabled": "1",
     "lucky_wheel_post_hour": "19",
     "lucky_wheel_attempts_per_day": "3",
-    "lucky_wheel_prize_weights": "0:85,1:10,5:4,30:1",
+    # MUHIM: eski "lucky_wheel_prize_weights" (umumiy ehtimollik, cheklovsiz)
+    # o'rniga - endi HAR BIR yutuq turi uchun QAT'IY kunlik/haftalik/oylik
+    # "joy" (slot) soni bor. Joylar tugagach, o'sha davr tugamaguncha
+    # boshqa HECH KIM shu turdagi yutuqni yutolmaydi (necha kishi
+    # o'ynashidan qat'iy nazar).
+    "lucky_wheel_daily_cap_limit1": "2",
+    "lucky_wheel_daily_cap_view1": "2",
+    "lucky_wheel_weekly_cap_limit5": "1",
+    "lucky_wheel_monthly_cap_limit30": "1",
+    # Yuqoridagi "joy" bo'sh bo'lsa, HAR BIR urinishda shu foizda yutuq
+    # chiqadi (0-100 oralig'ida, kasr ham bo'lishi mumkin, masalan "0.5").
+    "lucky_wheel_chance_limit1": "3",
+    "lucky_wheel_chance_view1": "3",
+    "lucky_wheel_chance_limit5": "0.5",
+    "lucky_wheel_chance_limit30": "0.1",
 }
 
 # ---- Telegram orqali kirish (shaxsiy kabinet) ----
