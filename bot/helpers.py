@@ -99,8 +99,24 @@ def is_trusted_poster(user_id) -> bool:
 # yaqqol tashlanadigan belgi (badge) sifatida ham ko'rsatiladi - foydalanuvchi
 # erkin yozgan matnni o'qib o'tirmasdan, BIR QARASHDA "bu menga mosmi"
 # degan savolga javob topishi uchun.
+# MUHIM: "talaba" so'zining o'zi YETARLI EMAS - e'lon beruvchilar ko'pincha
+# "student"/"studentlar" (lotin, rus ta'siridagi so'zlashuv shakli),
+# "sherikchilik"/"sherik" (xonadosh/hamxona qidirish - talabalar orasida
+# eng keng tarqalgan shakl) yoki ruscha "студент" deb yozishadi - shuning
+# uchun BARCHASI tekshiriladi. "lar"/"ga" kabi qo'shimchali shakllar
+# (studentlarga, sherikchilikka) alohida kiritilmagan - substring
+# qidiruv tufayli ular ham AVTOMATIK ushlanadi (masalan "studentlarga"
+# ichida "student" bor).
+#
+# ATAYIN QO'SHILMAGAN: "bola"/"qiz"/"ayollarga" kabi JUDA UMUMIY so'zlar -
+# bular oddiy oilaviy/yakka e'lonlarda ham tez-tez uchraydi ("2 qizi bor
+# oila", "faqat ayollarga" kabi) va NOTO'G'RI yo'naltirishga (xato kanalga/
+# guruhga tushib qolish) olib kelishi mumkin. Agar admin baribir shularni
+# ham qo'shishni xohlasa - buni bila turib so'rab tasdiqlatish kerak.
+_STUDENT_KEYWORDS = ("talaba", "student", "студент", "sherik")
+
 _KIMLARGA_BADGES = [
-    (("talaba",), "\U0001F393 <b>Talabalar uchun qulay</b>"),
+    (_STUDENT_KEYWORDS, "\U0001F393 <b>Talabalar uchun qulay</b>"),
     (("oila", "oilaviy"), "\U0001F46A <b>Oila uchun mos</b>"),
     (("ishlaydigan",), "\U0001F4BC <b>Ishlaydiganlar uchun</b>"),
 ]
@@ -108,9 +124,11 @@ _KIMLARGA_BADGES = [
 
 def is_student_listing(kimlarga: str) -> bool:
     """MUHIM: talabalar guruhiga YO'NALTIRISH shu funksiyaga bog'liq -
-    "Kimlarga" matnida "talaba" so'zi uchrasa, e'lon ASOSIY KANALGA EMAS,
-    talabalar guruhiga (ochiq telefon raqami bilan) joylanadi."""
-    return "talaba" in (kimlarga or "").lower()
+    "Kimlarga" matnida "talaba"/"student" so'zi uchrasa, e'lon ASOSIY
+    KANALGA EMAS, talabalar guruhiga (ochiq telefon raqami bilan)
+    joylanadi."""
+    low = (kimlarga or "").lower()
+    return any(k in low for k in _STUDENT_KEYWORDS)
 
 
 def _kimlarga_badges(kimlarga: str) -> list:
