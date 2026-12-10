@@ -447,6 +447,10 @@ def main():
         app.job_queue.run_daily(job_ai_accuracy_review, time=dtime(hour=10, minute=30, tzinfo=TASHKENT_TZ), days=(0,))
         app.job_queue.run_daily(job_market_snapshot, time=dtime(hour=23, minute=0, tzinfo=TASHKENT_TZ))
         app.job_queue.run_daily(job_generate_market_digest, time=dtime(hour=23, minute=15, tzinfo=TASHKENT_TZ))
+        # Kanalga kuniga 4 marta "maklersiz tizim" missiya posti (har
+        # safar boshqa matn bilan - bot/jobs.py'dagi _MISSION_POSTS).
+        for mission_hour in (7, 13, 19, 21):
+            app.job_queue.run_daily(job_post_mission_statement, time=dtime(hour=mission_hour, minute=0, tzinfo=TASHKENT_TZ))
     else:
         logger.warning("JobQueue mavjud emas \u2014 eslatma va oylik hisobot ishlamaydi. O'rnating: pip install \"python-telegram-bot[job-queue]\"")
 

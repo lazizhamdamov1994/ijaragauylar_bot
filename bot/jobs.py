@@ -351,4 +351,50 @@ async def job_morning_digest(context: ContextTypes.DEFAULT_TYPE):
             logger.exception("Ertalabki eslatmani yuborib bo'lmadi: user_id=%s", staff_id)
 
 
+# MUHIM: har kuni soat 07:00/13:00/19:00/21:00'da kanalga joylanadigan
+# missiya posti - 4 XIL matn (bitta xil matnni kuniga 4 marta qaytarish
+# obunachilarga spamdek tuyulardi). Har bir vaqt o'z matnini ishlatadi -
+# shu bilan bir kun ichida hech qanday post boshqasining aynan nusxasi
+# bo'lmaydi.
+_MISSION_POSTS = {
+    7: (
+        "☀️ <b>Xayrli tong!</b>\n\n"
+        "Biz makler, rieltor va vositachilarsiz — uy egasi va ijarachini "
+        "to'g'ridan-to'g'ri bog'laydigan tizim yaratmoqdamiz.\n\n"
+        "Bu yo'lda <b>sizning faolligingiz</b> ham muhim — birga davom etamiz! \U0001F4AA"
+    ),
+    13: (
+        "\U0001F3E0 <b>Maklersiz — bu nafaqat shior.</b>\n\n"
+        "Har bir e'lon to'g'ridan-to'g'ri uy egasidan — hech qanday "
+        "vositachi, hech qanday qo'shimcha to'lov.\n\n"
+        "Faol ishtirokingiz uchun rahmat — shu tizimni birga kuchliroq qilamiz!"
+    ),
+    19: (
+        "\U0001F91D <b>Uy egasi va ijarachi — to'g'ridan-to'g'ri.</b>\n\n"
+        "Maklerlarsiz, rieltorlarsiz, vositachilarsiz — aynan shunday tizim "
+        "qurishni maqsad qilganmiz.\n\n"
+        "Sizning har bir faol qatnashishingiz bu g'oyani yanada mustahkamlaydi \U0001F680"
+    ),
+    21: (
+        "\U0001F319 <b>Kun yakunida — yana bir eslatma.</b>\n\n"
+        "Maklersiz, rieltorsiz, vositachisiz — uy egasi va ijarachini "
+        "to'g'ridan-to'g'ri bog'laydigan tizim tomon birga harakatlanmoqdamiz.\n\n"
+        "Faolligingiz uchun rahmat — ertaga ham davom etamiz!"
+    ),
+}
+
+
+async def job_post_mission_statement(context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not CHANNEL_ID:
+        return
+    hour = datetime.now(TASHKENT_TZ).hour
+    text = _MISSION_POSTS.get(hour)
+    if not text:
+        return
+    try:
+        await context.bot.send_message(CHANNEL_ID, text, parse_mode=ParseMode.HTML)
+    except Exception:
+        logger.exception("Missiya postini kanalga yuborishda xatolik (soat=%s)", hour)
+
+
 

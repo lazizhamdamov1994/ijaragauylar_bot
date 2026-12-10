@@ -56,7 +56,7 @@ logger = logging.getLogger(__name__)
 # alohida xabarga emas). Modul darajasidagi oddiy dict - botni qayta
 # ishga tushirish sessiyani yo'qotadi, lekin bu muammo emas (qisqa
 # muddatli, tugallanmagan loyihani qayta boshlash kifoya).
-SESSION_WINDOW_SECONDS = 90
+SESSION_WINDOW_SECONDS = 20
 NUDGE_AUTODELETE_SECONDS = 60
 _group_sessions: dict = {}
 
