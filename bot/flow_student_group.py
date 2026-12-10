@@ -60,6 +60,32 @@ SESSION_WINDOW_SECONDS = 90
 NUDGE_AUTODELETE_SECONDS = 60
 _group_sessions: dict = {}
 
+# MUHIM: bu guruh - FAQAT uy egalarining o'zi to'g'ridan-to'g'ri
+# joylaydigan, maklersiz tizim. "Makler haqi bor" kabi xizmat/to'lov
+# taklif qiluvchi e'lonlar bu yerda MUTLAQO qabul qilinmaydi (admin
+# so'zi bilan: "makler haqqi bor yoki makler haqi bor usluga bor degan
+# sozlar bolsa ham elonni qabul qilmaysan"). MUHIM: faqat "makler"
+# so'zining o'zi EMAS - aks holda "maklerSIZ" degan YAXSHI so'z ham
+# noto'g'ri ushlanib qolardi.
+_BROKER_FEE_KEYWORDS = ("makler haqi", "makler haqqi", "makler xizmati")
+
+
+def _mentions_broker_fee(text: str) -> bool:
+    """MUHIM: so'z birikmasi topilgan joydan DARHOL keyingi bo'lakda
+    "yo'q"/"emas" kabi inkor so'zi bo'lsa - rad ETILMAYDI (masalan
+    "makler haqi YO'Q" aslida YAXSHI e'lon, uni ham xuddi "makler haqi
+    BOR" kabi bloklab qo'yish katta xato bo'lardi)."""
+    low = text.lower()
+    for kw in _BROKER_FEE_KEYWORDS:
+        idx = low.find(kw)
+        if idx == -1:
+            continue
+        window = low[idx + len(kw): idx + len(kw) + 20]
+        if "yo'q" in window or "yoq" in window or "emas" in window:
+            continue
+        return True
+    return False
+
 
 async def on_bot_chat_member_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """`my_chat_member` - botning o'zi biror guruh/kanalda qanday a'zo
@@ -142,6 +168,23 @@ async def _send_ephemeral_notice(context: ContextTypes.DEFAULT_TYPE, chat_id: in
         )
 
 
+async def _reject_group_session(context: ContextTypes.DEFAULT_TYPE, chat_id: int, session: dict, reason_text: str) -> None:
+    """Sessiya qoidalarga mos emasligi sababli rad etilганда (matn yo'q
+    yoki makler haqi so'zlari bor) - sessiyadagi BARCHA xabarlar
+    o'chiriladi (aks holda "yarim elon" guruhda osilib qoladi) va
+    foydalanuvchiga sabab tushuntirilgan qisqa muddatli ogohlantirish
+    yuboriladi. MUHIM: bu holatda "listings" bazasiga HECH NARSA
+    yozilmaydi - shuning uchun 15 daqiqalik kutishni ham ISTE'MOL
+    qilmaydi, foydalanuvchi darhol to'g'rilab qayta urinib ko'rishi mumkin."""
+    for mid in session.get("message_ids", []):
+        try:
+            await context.bot.delete_message(chat_id, mid)
+        except Exception:
+            logger.exception("Rad etilgan sessiya xabarini (%s) o'chirib bo'lmadi", mid)
+    mention = f'<a href="tg://user?id={session["user_id"]}">{esc(session["full_name"])}</a>'
+    await _send_ephemeral_notice(context, chat_id, f"{mention}, {reason_text}")
+
+
 async def _finalize_group_session(context: ContextTypes.DEFAULT_TYPE) -> None:
     """SESSION_WINDOW_SECONDS ichida yangi xabar kelmadi - demak foydalanuvchi
     elonini yozib bo'ldi. Yig'ilgan matn/rasmlarni BITTA e'lon sifatida
@@ -149,18 +192,41 @@ async def _finalize_group_session(context: ContextTypes.DEFAULT_TYPE) -> None:
     tizimi ishlashi uchun) - guruhdagi xabarning o'zi daxlsiz qoladi,
     faqat kuzatuv yozuvi qo'shiladi."""
     job = context.job
-    key = (job.data["chat_id"], job.data["user_id"])
+    chat_id = job.data["chat_id"]
+    key = (chat_id, job.data["user_id"])
     session = _group_sessions.pop(key, None)
+    logger.info("Talabalar guruhi sessiyasi yakunlanmoqda: chat_id=%s user_id=%s topildimi=%s", chat_id, job.data["user_id"], bool(session))
     if not session:
         return
 
     raw_text = "\n".join(t for t in session["texts"] if t).strip()
+
+    # MUHIM: faqat rasm, HECH QANDAY matnsiz yuborilgan "elon" qabul
+    # qilinmaydi (admin so'zi bilan: "alohida rasmni o'zini yuborsam
+    # qabul qilmaysan - elonni rasm va matn qoshilib kelishi kerak").
+    if not raw_text:
+        await _reject_group_session(
+            context, chat_id, session,
+            "e'lon qabul qilinmadi — faqat rasm yetarli emas, rasmlar bilan birga "
+            "<b>albatta matn</b> (manzil, narx va h.k.) ham yuborilishi kerak.",
+        )
+        return
+
+    # MUHIM: bu guruh maklersiz tizim - "makler haqi/haqqi/xizmati" kabi
+    # xizmat/to'lov taklif qiluvchi e'lonlar mutlaqo qabul qilinmaydi.
+    if _mentions_broker_fee(raw_text):
+        await _reject_group_session(
+            context, chat_id, session,
+            "e'lon qabul qilinmadi — bu guruh FAQAT uy egalari uchun, maklerlik xizmati/haqi "
+            "bilan bog'liq e'lonlar bu yerda joylanmaydi.",
+        )
+        return
+
     extracted = {}
-    if raw_text:
-        try:
-            extracted = ai_extract_listing_fields(raw_text) or {}
-        except Exception:
-            logger.exception("Guruh elonidan AI orqali maydon ajratishda xatolik")
+    try:
+        extracted = ai_extract_listing_fields(raw_text) or {}
+    except Exception:
+        logger.exception("Guruh elonidan AI orqali maydon ajratishda xatolik")
     manzil = extracted.get("manzil") or detect_district(raw_text) or "Aniqlanmagan"
     narx = extracted.get("narx") or detect_price(raw_text) or "Kelishiladi"
     xona = extracted.get("xona") or ""
@@ -252,7 +318,7 @@ async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT
             )
             return
         session = {
-            "texts": [], "photos": [], "first_message_id": message.message_id,
+            "texts": [], "photos": [], "message_ids": [], "first_message_id": message.message_id,
             "user_id": user.id, "full_name": user.full_name, "username": user.username,
         }
         _group_sessions[key] = session
@@ -266,12 +332,16 @@ async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT
         session["texts"].append(text)
     if message.photo:
         session["photos"].append(message.photo[-1].file_id)
+    session["message_ids"].append(message.message_id)
 
     if context.job_queue:
         session["job"] = context.job_queue.run_once(
             _finalize_group_session, SESSION_WINDOW_SECONDS,
             data={"chat_id": chat.id, "user_id": user.id},
         )
+        logger.info("Guruh sessiyasi yangilandi, %s soniyadan keyin yakunlanadi: chat_id=%s user_id=%s", SESSION_WINDOW_SECONDS, chat.id, user.id)
+    else:
+        logger.warning("JobQueue mavjud emas - guruh elonini yakunlab bo'lmaydi (user_id=%s)! python-telegram-bot[job-queue] o'rnatilganini tekshiring.", user.id)
 
 
 async def job_promote_student_group(context: ContextTypes.DEFAULT_TYPE) -> None:
