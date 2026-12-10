@@ -270,6 +270,11 @@ SETTINGS_FIELDS = {
         "hint": "To'lov tasdiqlangandan keyin necha kunga yozish huquqi ochiladi. Masalan: 30",
         "kind": "int",
     },
+    "auto_ban_report_threshold": {
+        "label": "\U0001F6A8 Avtomatik bloklash - necha xil shikoyatdan keyin",
+        "hint": "Bitta e'lon ustidan shuncha XIL foydalanuvchidan shikoyat tushsa, bot e'lon egasini AVTOMATIK bloklaydi. Masalan: 5",
+        "kind": "int",
+    },
     "ai_market_digest_enabled": {
         "label": "\U0001F4F0 Kunlik AI bozor tahlili posti",
         "hint": "Yoqilsa, har kuni kechqurun AI bozor tahlili loyihasini tayyorlab, tasdiqlash uchun adminlarga yuboradi (avtomatik e'lon qilinmaydi).",

@@ -280,6 +280,17 @@ def has_user_reported(listing_id: int, user_id: int) -> bool:
     return row is not None
 
 
+def count_reports_for_listing(listing_id: int) -> int:
+    """Bitta e'lon ustidan nechta ALOHIDA foydalanuvchi shikoyat qilgani
+    (has_user_reported bitta userga bitta e'lon uchun bitta martadan
+    ortiq yozishni oldini oladi - shuning uchun bu son allaqachon
+    "nechta XIL odam" degani)."""
+    conn = db()
+    n = conn.execute("SELECT COUNT(*) c FROM listing_reports WHERE listing_id = ?", (listing_id,)).fetchone()["c"]
+    conn.close()
+    return n
+
+
 def count_user_reports_today(user_id: int) -> int:
     today = datetime.now().strftime("%Y-%m-%d")
     conn = db()

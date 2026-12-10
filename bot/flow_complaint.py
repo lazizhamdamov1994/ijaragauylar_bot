@@ -124,7 +124,15 @@ async def complain_reason_router(update: Update, context: ContextTypes.DEFAULT_T
 
     save_report(listing_id, user_id, reason)
     addr = (listing.get("manzil") or (listing.get("raw_text") or "")[:40]).strip()
-    channel_link = f"https://t.me/{CHANNEL_USERNAME}/{listing['channel_msg_id']}" if CHANNEL_USERNAME and listing.get("channel_msg_id") else None
+    # MUHIM: talabalar guruhiga joylangan e'lonlarda channel_msg_id asosiy
+    # KANALGA emas, GURUHGA tegishli - shuning uchun bunday holatda
+    # "Kanalda ko'rish" havolasi (noto'g'ri bo'lib qolmasligi uchun)
+    # chiqarilmaydi.
+    is_group_listing = is_student_listing(listing.get("kimlarga") or listing.get("raw_text"))
+    channel_link = (
+        f"https://t.me/{CHANNEL_USERNAME}/{listing['channel_msg_id']}"
+        if CHANNEL_USERNAME and listing.get("channel_msg_id") and not is_group_listing else None
+    )
     link_row = [InlineKeyboardButton("\U0001F440 Kanalda ko'rish", url=channel_link)] if channel_link else []
 
     if reason == "rented":
@@ -168,6 +176,11 @@ async def complain_reason_router(update: Update, context: ContextTypes.DEFAULT_T
     else:  # fraud
         await query.edit_message_text("\u26a0\ufe0f Xabaringiz uchun rahmat, tezkor ko'rib chiqamiz.")
         rows = [[InlineKeyboardButton("\U0001F6AB Raqamni bloklash + olib tashlash", callback_data=f"fraudblock_{listing_id}")],
+                # MUHIM: bu PHONE emas, FOYDALANUVCHI HISOBINI bloklaydi -
+                # mavjud fraudban_{user_id} callbackini qayta ishlatadi
+                # (admin bir tugma bosib "fribgarni darhol bloklashi" uchun).
+                [InlineKeyboardButton("\U0001F6AB Firibgar \u2014 hisobini cheklash", callback_data=f"fraudban_{listing['user_id']}"),
+                 InlineKeyboardButton("\u27a1\ufe0f Yo'q", callback_data="fraudban_skip")],
                 [InlineKeyboardButton("\U0001F6A9 Faqat olib tashlash", callback_data=f"staleconfirm_{listing_id}"),
                  InlineKeyboardButton("\u27a1\ufe0f E'tiborsiz qoldirish", callback_data=f"staleignore_{listing_id}")]]
         if link_row:
@@ -180,6 +193,29 @@ async def complain_reason_router(update: Update, context: ContextTypes.DEFAULT_T
             await context.bot.send_message(staff_id, staff_text, parse_mode=ParseMode.HTML, reply_markup=staff_kb)
         except Exception:
             logger.exception("Staff'ga shikoyat xabarini yuborib bo'lmadi")
+
+    # MUHIM: sabab qanday bo'lishidan qat'iy nazar - bitta e'lon ustidan
+    # shuncha XIL foydalanuvchi shikoyat qilsa (auto_ban_report_threshold,
+    # standart 5), bot e'lon egasini AVTOMATIK bloklaydi, adminni kutmasdan.
+    report_count = count_reports_for_listing(listing_id)
+    threshold = int(get_setting("auto_ban_report_threshold", "5") or "5")
+    owner_id = listing["user_id"]
+    if report_count >= threshold and not is_banned(owner_id):
+        ban_user(owner_id, f"Avtomatik: {report_count} xil foydalanuvchi e'lon #{listing_id} ustidan shikoyat qildi", 0)
+        try:
+            await context.bot.send_message(owner_id, FRAUD_SHOCK_MESSAGE, parse_mode=ParseMode.HTML)
+        except Exception:
+            logger.exception("Avtomatik bloklangan foydalanuvchiga (%s) xabar yuborib bo'lmadi", owner_id)
+        for staff_id in all_staff_ids():
+            try:
+                await context.bot.send_message(
+                    staff_id,
+                    f"\U0001F6AB <b>AVTOMATIK BLOKLANDI</b>: E'lon #{listing_id} egasi (user_id: {owner_id}) "
+                    f"{report_count} xil foydalanuvchi shikoyati sababli botdan avtomatik cheklandi.",
+                    parse_mode=ParseMode.HTML,
+                )
+            except Exception:
+                logger.exception("Staff'ga avtomatik bloklash xabarini yuborib bo'lmadi")
 
 
 async def expire_listing(context: ContextTypes.DEFAULT_TYPE, listing_id: int, notify_owner: bool = False) -> None:

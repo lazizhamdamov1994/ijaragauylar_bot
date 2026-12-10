@@ -114,6 +114,7 @@ DEFAULT_SETTINGS = {
     # va is_group_post_subscribed() orqali butunlay mustaqil tekshiriladi).
     "student_group_subscription_price": "10000",
     "student_group_subscription_days": "30",
+    "auto_ban_report_threshold": "5",
 }
 
 # ---- Telegram orqali kirish (shaxsiy kabinet) ----

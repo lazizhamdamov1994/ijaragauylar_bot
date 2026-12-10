@@ -175,6 +175,23 @@ async def _finalize_group_session(context: ContextTypes.DEFAULT_TYPE) -> None:
         logger.info("Talabalar guruhiga to'g'ridan-to'g'ri joylangan elon bazaga yozildi: listing_id=%s", listing_id)
     except Exception:
         logger.exception("Guruhga to'g'ridan-to'g'ri joylangan elonni bazaga yozishda xatolik")
+        return
+
+    # MUHIM: foydalanuvchining o'z xabari o'zgarmaydi (u ALLAQACHON e'lon
+    # posti) - shikoyat tugmasi shunchaki SHU xabarga JAVOB sifatida
+    # qo'shiladi, mavjud shikoyat mexanizmini (chcomplain_{id} ->
+    # channel_complain_button) qayta ishlatib - yangi kod kerak emas.
+    try:
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
+            "⚠️ Firibgardan shikoyat", callback_data=f"chcomplain_{listing_id}",
+        )]])
+        await context.bot.send_message(
+            job.data["chat_id"],
+            "Bu e'londan shikoyat qilish uchun pastdagi tugmani bosing \U0001F447",
+            reply_to_message_id=session["first_message_id"], reply_markup=keyboard,
+        )
+    except Exception:
+        logger.exception("Guruh elonining tagiga shikoyat tugmasini qo'yib bo'lmadi: listing_id=%s", listing_id)
 
 
 async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
