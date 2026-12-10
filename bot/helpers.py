@@ -108,12 +108,14 @@ def is_trusted_poster(user_id) -> bool:
 # qidiruv tufayli ular ham AVTOMATIK ushlanadi (masalan "studentlarga"
 # ichida "student" bor).
 #
-# ATAYIN QO'SHILMAGAN: "bola"/"qiz"/"ayollarga" kabi JUDA UMUMIY so'zlar -
-# bular oddiy oilaviy/yakka e'lonlarda ham tez-tez uchraydi ("2 qizi bor
-# oila", "faqat ayollarga" kabi) va NOTO'G'RI yo'naltirishga (xato kanalga/
-# guruhga tushib qolish) olib kelishi mumkin. Agar admin baribir shularni
-# ham qo'shishni xohlasa - buni bila turib so'rab tasdiqlatish kerak.
-_STUDENT_KEYWORDS = ("talaba", "student", "студент", "sherik")
+# "bola"/"boll" (ikkalasi ham - "bolalarga" VA so'zlashuv shaklidagi
+# qo'sh-L "bollarga" ikkisi ham qo'lda yozilgan haqiqiy e'lonlarda
+# uchragan) va "qiz" - admin bilan aniq tasdiqlangan (haqiqiy e'lon
+# misoli: "Kimlarga: Bollarga" guruhga tushmay qolgani sababli).
+# "ayol"/"oila" ATAYIN hali ham qo'shilmagan - bular oddiy oilaviy
+# e'lonlarda ham tez-tez uchraydi ("faqat ayollarga", "bolali oilaga")
+# va bu yerda XATO yo'naltirishga olib kelishi yuqoriroq xavf.
+_STUDENT_KEYWORDS = ("talaba", "student", "студент", "sherik", "bola", "boll", "qiz")
 
 _KIMLARGA_BADGES = [
     (_STUDENT_KEYWORDS, "\U0001F393 <b>Talabalar uchun qulay</b>"),
