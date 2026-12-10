@@ -35,6 +35,7 @@ from telegram.ext import ContextTypes, ConversationHandler, filters
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
+    ChatMemberHandler,
     CommandHandler,
     MessageHandler,
     PicklePersistence,
@@ -63,6 +64,7 @@ from bot.flow_lucky_wheel import *  # noqa: F401,F403
 from bot.flow_digest import *  # noqa: F401,F403
 from bot.flow_boost import *  # noqa: F401,F403
 from bot.flow_testimonial import *  # noqa: F401,F403
+from bot.flow_student_group import *  # noqa: F401,F403
 
 logger = logging.getLogger(__name__)
 
@@ -389,6 +391,9 @@ def main():
     app.add_handler(CallbackQueryHandler(help_topic_router, pattern=r"^help_(elon|limit|check|mening|hudud)$"))
     app.add_handler(CallbackQueryHandler(help_back_router, pattern="^help_back$"))
     app.add_handler(CallbackQueryHandler(blockcard_router, pattern=r"^blockcard_\d+_\d+$"))
+    # Talabalar guruhi: bot biror guruhda ADMIN etilgan zahoti yozish
+    # huquqini avtomatik cheklaydi (bot/flow_student_group.py).
+    app.add_handler(ChatMemberHandler(on_bot_chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_error_handler(error_handler)
 
     if app.job_queue:
@@ -417,6 +422,7 @@ def main():
         # qayta ishga tushirmasdan, keyingi tekshiruvda kuchga kiradi.
         app.job_queue.run_repeating(job_promote_limit, interval=1800, first=60)
         app.job_queue.run_repeating(job_repost_paid_listings, interval=1800, first=90)
+        app.job_queue.run_repeating(job_promote_student_group, interval=1800, first=120)
         app.job_queue.run_daily(job_weekly_top_location, time=dtime(hour=9, minute=0, tzinfo=TASHKENT_TZ), days=(0,))
         app.job_queue.run_daily(job_empty_region_alert, time=dtime(hour=11, minute=0, tzinfo=TASHKENT_TZ))
         app.job_queue.run_daily(job_ai_daily_report, time=dtime(hour=21, minute=0, tzinfo=TASHKENT_TZ))

@@ -627,6 +627,45 @@ async def tasdiqlash_ok(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.clear()
         return ConversationHandler.END
 
+    # MUHIM: talabalar uchun e'lon (kimlarga'da "talaba" so'zi bor) ASOSIY
+    # KANALGA emas, alohida talabalar guruhiga (ochiq telefon raqami bilan)
+    # joylanadi - shuning uchun yozish huquqi faqat FAOL Limit (oylik
+    # obuna)ga ega foydalanuvchilarga beriladi, va spam/firibgardan
+    # himoyalanish uchun ketma-ket e'lonlar orasida "sovib ketish" davri bor.
+    if is_student_listing(data.get("kimlarga")) and get_setting("student_group_id", ""):
+        subscribed, _ = is_subscribed(user.id)
+        if not subscribed:
+            keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
+                f"\U0001F513 {subscription_days()} kunlik Limit sotib olish", callback_data="buy_subscription",
+            )]])
+            await context.bot.send_message(
+                update.effective_chat.id,
+                "\U0001F393 <b>Talabalar uchun e'lon joylash uchun faol Limit (oylik obuna) kerak.</b>\n\n"
+                "Bu e'lon maxsus talabalar guruhiga, uy egasining telefon raqami OCHIQ holda joylanadi - "
+                "shuning uchun bu guruhga faqat Limit sotib olgan foydalanuvchilar e'lon joylay oladi.",
+                parse_mode=ParseMode.HTML, reply_markup=keyboard,
+            )
+            context.user_data.clear()
+            return ConversationHandler.END
+
+        cooldown = int(get_setting("student_group_post_cooldown_minutes", "15") or "15")
+        minutes_ago = minutes_since_last_listing(user.id)
+        if minutes_ago is not None and minutes_ago < cooldown:
+            wait_min = max(1, round(cooldown - minutes_ago))
+            await context.bot.send_message(
+                update.effective_chat.id,
+                f"⏳ Talabalar guruhiga ketma-ket juda tez-tez e'lon joylay olmaysiz (firibgarlikdan himoya).\n\n"
+                f"Yana <b>{wait_min} daqiqa</b>dan so'ng qaytadan urinib ko'ring.",
+                parse_mode=ParseMode.HTML, reply_markup=main_menu_keyboard(user.id),
+            )
+            context.user_data.clear()
+            return ConversationHandler.END
+
+        # Limit (oylik obuna)ning o'zi - talabalar guruhiga yozish huquqi
+        # uchun TO'LOV hisoblanadi - shuning uchun bitta e'lon uchun
+        # QO'SHIMCHA to'lov (odatiy pullik/bepul tanlovi) olinmaydi.
+        data["listing_is_paid"] = False
+
     price = listing_price() if data.get("listing_is_paid") else 0
     note = ""
     subscribed, _ = is_subscribed(user.id)

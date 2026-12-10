@@ -238,6 +238,26 @@ SETTINGS_FIELDS = {
         "hint": "Juda kam qiymat tavsiya qilinadi. Masalan: 0.1",
         "kind": "text",
     },
+    "student_group_id": {
+        "label": "\U0001F393 Talabalar guruhi - Telegram ID",
+        "hint": "Guruhni yarating, botni admin qiling, so'ng guruh ID'sini shu yerga yozing (masalan: -1001234567890). Bo'sh bo'lsa - talabalar uchun e'lonlar guruhga joylanmaydi.",
+        "kind": "text",
+    },
+    "student_group_invite_link": {
+        "label": "\U0001F393 Talabalar guruhi - taklif havolasi",
+        "hint": "Guruhga qo'shilish havolasi (masalan: https://t.me/+AbCdEf...) - asosiy kanaldagi reklama postida ishlatiladi.",
+        "kind": "text",
+    },
+    "student_group_promo_interval_hours": {
+        "label": "\U0001F393 Talabalar guruhi - reklama oralig'i (soat)",
+        "hint": "Asosiy kanalga guruhga taklif qiluvchi post necha soatda bir marta joylanishi. Masalan: 2",
+        "kind": "int",
+    },
+    "student_group_post_cooldown_minutes": {
+        "label": "\U0001F393 Talabalar guruhi - e'lonlar orasidagi kutish (daqiqa)",
+        "hint": "Bitta foydalanuvchi ketma-ket nechta daqiqada FAQAT bitta e'lon joylay oladi (spam/firibgarlikdan himoya). Masalan: 15",
+        "kind": "int",
+    },
     "ai_market_digest_enabled": {
         "label": "\U0001F4F0 Kunlik AI bozor tahlili posti",
         "hint": "Yoqilsa, har kuni kechqurun AI bozor tahlili loyihasini tayyorlab, tasdiqlash uchun adminlarga yuboradi (avtomatik e'lon qilinmaydi).",

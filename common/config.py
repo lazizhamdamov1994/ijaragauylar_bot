@@ -101,6 +101,13 @@ DEFAULT_SETTINGS = {
     "lucky_wheel_chance_view1": "3",
     "lucky_wheel_chance_limit5": "0.5",
     "lucky_wheel_chance_limit30": "0.1",
+    # Talabalar uchun ijara guruhi - e'lonlar OCHIQ (uy egasi raqami bilan)
+    # joylanadi, lekin yozish/e'lon joylash huquqi FAQAT faol Limit (oylik
+    # obuna)ga ega foydalanuvchilarga beriladi.
+    "student_group_id": os.getenv("STUDENT_GROUP_ID", ""),
+    "student_group_invite_link": os.getenv("STUDENT_GROUP_INVITE_LINK", ""),
+    "student_group_promo_interval_hours": "2",
+    "student_group_post_cooldown_minutes": "15",
 }
 
 # ---- Telegram orqali kirish (shaxsiy kabinet) ----

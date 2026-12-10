@@ -83,22 +83,31 @@ async def send_listing_to_channel(context: ContextTypes.DEFAULT_TYPE, listing: d
     ko'rinadi, matn esa to'liq o'qiladigan holda alohida chiqadi (admin
     ATAYIN shu tartibni xohlagan - caption'ni rasmga "siqib" yuborish
     noqulay ko'rinadi)."""
-    caption = build_caption(listing, context.bot.username)
-    keyboard = channel_keyboard(listing["id"], context.bot.username, listing.get("latitude"), listing.get("longitude"))
+    # MUHIM: "talaba" so'zi "Kimlarga"da (yoki tezkor e'londa - raw_text'da)
+    # uchrasa, e'lon ASOSIY KANALGA EMAS, talabalar guruhiga tushadi - va
+    # u yerda telefon raqami tugma ortida yashirilmaydi, OCHIQ chiqadi
+    # (talabalar guruhiga yozish huquqining o'zi pullik - qo'shimcha
+    # "raqamni ko'rish" to'sig'i keraksiz, talabalar qiynalmasin).
+    student_group_id = get_setting("student_group_id", "")
+    is_student = bool(student_group_id) and is_student_listing(listing.get("kimlarga") or listing.get("raw_text"))
+    target_chat = int(student_group_id) if is_student else CHANNEL_ID
+
+    caption = build_caption(listing, context.bot.username, show_phone=is_student)
+    keyboard = channel_keyboard(listing["id"], context.bot.username, listing.get("latitude"), listing.get("longitude"), show_phone_button=not is_student)
     photos = listing.get("photos") or []
     videos = listing.get("videos") or []
 
     if videos:
         try:
-            await send_with_retry(context.bot.send_video, CHANNEL_ID, videos[0], supports_streaming=True)
+            await send_with_retry(context.bot.send_video, target_chat, videos[0], supports_streaming=True)
         except Exception:
             logger.exception("Kanalga videoni yuborishda xatolik")
 
-    ok = await send_photos(context, CHANNEL_ID, photos)
+    ok = await send_photos(context, target_chat, photos)
     if not ok:
         return None
     try:
-        main_msg = await send_with_retry(context.bot.send_message, CHANNEL_ID, caption, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        main_msg = await send_with_retry(context.bot.send_message, target_chat, caption, parse_mode=ParseMode.HTML, reply_markup=keyboard)
         log_channel_post(listing["id"], main_msg.message_id)
         return main_msg.message_id
     except Exception:

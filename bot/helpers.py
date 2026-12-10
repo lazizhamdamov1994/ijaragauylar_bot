@@ -106,6 +106,13 @@ _KIMLARGA_BADGES = [
 ]
 
 
+def is_student_listing(kimlarga: str) -> bool:
+    """MUHIM: talabalar guruhiga YO'NALTIRISH shu funksiyaga bog'liq -
+    "Kimlarga" matnida "talaba" so'zi uchrasa, e'lon ASOSIY KANALGA EMAS,
+    talabalar guruhiga (ochiq telefon raqami bilan) joylanadi."""
+    return "talaba" in (kimlarga or "").lower()
+
+
 def _kimlarga_badges(kimlarga: str) -> list:
     low = (kimlarga or "").lower()
     return [label for keywords, label in _KIMLARGA_BADGES if any(k in low for k in keywords)]
@@ -136,7 +143,7 @@ def _caption_header(badges: list) -> str:
     return header
 
 
-def build_caption(data: dict, bot_username: str = None) -> str:
+def build_caption(data: dict, bot_username: str = None, show_phone: bool = False) -> str:
     """MUHIM (admin bilan kelishilgan shablon): manzil/mo'ljal/xona/narx
     KABI ASOSIY MAYDONLAR hech qachon maxsus blokka (blockquote) ichiga
     joylanmaydi. Erkin matn (Qulayliklar / tezkor e'londagi to'liq matn)
@@ -158,6 +165,11 @@ def build_caption(data: dict, bot_username: str = None) -> str:
     # shuni aniq so'ragan) - ikkalasi bitta "footer" bloki bo'lsa-da,
     # vizual jihatdan alohida ajralib tursin.
     footer = f"\U0001F4C5 {bugun}\n\n\U0001F517 @{CHANNEL_USERNAME} \u2014 uyingizni maklersiz bering va oling!"
+    # MUHIM: talabalar guruhiga joylanadigan e'lonlarda telefon raqami
+    # tugma ortida YASHIRILMAYDI - to'g'ridan-to'g'ri matnda OCHIQ chiqadi
+    # (talabalar guruhiga yozish huquqining o'zi pullik - shuning uchun
+    # bu yerda qo'shimcha "raqamni ko'rish" to'sig'i keraksiz).
+    phone_line = f"\U0001F4DE <b>Telefon:</b> {esc(data.get('telefon') or '')}" if show_phone else ""
 
     if data.get("is_quick"):
         # Tezkor rejim: alohida "kimlarga"/"narx"/"manzil" maydoni yo'q -
@@ -166,7 +178,10 @@ def build_caption(data: dict, bot_username: str = None) -> str:
         # (manzil/narx ham shu matn ichida bo'lishi mumkin).
         badges = [b for b in [*_kimlarga_badges(data.get("raw_text")), category_badge, trust_badge] if b]
         header = _caption_header(badges)
-        blocks = [header, f"\U0001F4AC <b>E'lon matni</b>\n{esc(data.get('raw_text') or '')}"]
+        blocks = [header]
+        if phone_line:
+            blocks.append(phone_line)
+        blocks.append(f"\U0001F4AC <b>E'lon matni</b>\n{esc(data.get('raw_text') or '')}")
         if location_line:
             blocks.append(location_line)
         blocks.append(footer)
@@ -181,6 +196,8 @@ def build_caption(data: dict, bot_username: str = None) -> str:
         f"\U0001F465 <b>Kimlarga:</b> {esc(data['kimlarga'])}\n"
         f"\U0001F6CF <b>Xonalar soni:</b> {esc(data['xona'])}"
     )
+    if phone_line:
+        fields += f"\n{phone_line}"
     qulaylik_block = f"\U0001F4AC <b>Qulayliklar</b>\n{esc(data['qulaylik'])}"
     price_block = f"\U0001F4B0 <b>Narxi:</b> {esc(data['narx'])}"
     blocks = [header, fields, qulaylik_block, price_block]
@@ -208,13 +225,14 @@ def viewing_request_keyboard(listing_id: int, bot_username: str) -> InlineKeyboa
     return InlineKeyboardMarkup([[InlineKeyboardButton("\U0001F5D3 Ko'rish vaqtini band qilish", url=viewing_link)]])
 
 
-def channel_keyboard(listing_id: int, bot_username: str, latitude: float = None, longitude: float = None) -> InlineKeyboardMarkup:
+def channel_keyboard(listing_id: int, bot_username: str, latitude: float = None, longitude: float = None, show_phone_button: bool = True) -> InlineKeyboardMarkup:
     call_link = f"https://t.me/{bot_username}?start=phone_{listing_id}"
     post_link = f"https://t.me/{bot_username}?start=elon"
     complain_link = f"https://t.me/{bot_username}?start=complain_{listing_id}"
-    rows = [
-        [InlineKeyboardButton("\U0001F4DE Uy egasi raqami", url=call_link)],
-    ]
+    # MUHIM: talabalar guruhidagi e'lonlarda telefon raqami allaqachon
+    # matnda OCHIQ chiqadi - shuning uchun "Uy egasi raqami" tugmasi
+    # keraksiz (bosilsa, allaqachon ko'ringan narsani qayta ko'rsatardi).
+    rows = [[InlineKeyboardButton("\U0001F4DE Uy egasi raqami", url=call_link)]] if show_phone_button else []
     if latitude and longitude:
         map_link = f"https://www.google.com/maps/search/?api=1&query={latitude},{longitude}"
         rows.append([InlineKeyboardButton("\U0001F5FA Lokatsiya", url=map_link),

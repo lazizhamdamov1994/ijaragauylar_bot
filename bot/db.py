@@ -154,6 +154,24 @@ def save_listing(data: dict, price_charged: int) -> int:
     return listing_id
 
 
+def minutes_since_last_listing(user_id: int):
+    """Foydalanuvchining ENG SO'NGGI e'loni (statusidan qat'iy nazar)
+    yuborilganidan buyon nechta daqiqa o'tganini qaytaradi - talabalar
+    guruhiga spam/firibgarlik oqimining oldini olish uchun (15 daqiqalik
+    "sovib ketish" davri). Hali umuman e'lon joylamagan bo'lsa - None."""
+    conn = db()
+    row = conn.execute(
+        "SELECT created_at FROM listings WHERE user_id = ? ORDER BY id DESC LIMIT 1", (user_id,)
+    ).fetchone()
+    conn.close()
+    if not row or not row["created_at"]:
+        return None
+    last = safe_parse_dt(row["created_at"])
+    if last is None:
+        return None
+    return (datetime.now() - last).total_seconds() / 60
+
+
 def save_quick_listing(user_id: int, username, full_name, telefon: str, manzil: str, narx: str, raw_text: str, rasmlar: list, xona: str = "") -> int:
     """Admin uchun tezkor rejim: OLX'dan ko'chirilgan matn HECH QANDAY o'zgartirishsiz,
     aynan o'zi saqlanadi va kanalga shu holicha (branding qo'shilmasdan) chiqadi.
