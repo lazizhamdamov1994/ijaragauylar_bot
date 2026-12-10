@@ -71,11 +71,13 @@ logger = logging.getLogger(__name__)
     QUICK_SLIDESHOW_CONFIRM,
     VIEWING_TIME_CONFIRM,
     FEEDBACK_TEXT,
-) = range(42)
+    GROUP_SUB_WAIT_RECEIPT,
+) = range(43)
 
 BTN_ELON = "\U0001F4DD E'lon berish"
 BTN_LISTINGS = "\U0001F4CB Mening e'lonlarim"
 BTN_SUBSCRIPTION = "\U0001F513 Limit sotib olish"
+BTN_GROUP_SUB = "\U0001F393 Guruhga yozish huquqi"
 BTN_HELP = "\u2753 Yordam"
 BTN_CHECK_PHONE = "\U0001F50D Raqamni tekshirish"
 BTN_LOCATION_ALERT = "\U0001F514 Hudud bo'yicha xabar"
@@ -256,6 +258,16 @@ SETTINGS_FIELDS = {
     "student_group_post_cooldown_minutes": {
         "label": "\U0001F393 Talabalar guruhi - e'lonlar orasidagi kutish (daqiqa)",
         "hint": "Bitta foydalanuvchi ketma-ket nechta daqiqada FAQAT bitta e'lon joylay oladi (spam/firibgarlikdan himoya). Masalan: 15",
+        "kind": "int",
+    },
+    "student_group_subscription_price": {
+        "label": "\U0001F393 Talabalar guruhi - yozish huquqi narxi (so'm)",
+        "hint": "Guruhga TO'G'RIDAN-TO'G'RI yozish huquqi uchun OYLIK to'lov (umumiy Limit narxidan ALOHIDA, odatda ancha arzonroq). Masalan: 10000",
+        "kind": "int",
+    },
+    "student_group_subscription_days": {
+        "label": "\U0001F393 Talabalar guruhi - yozish huquqi muddati (kun)",
+        "hint": "To'lov tasdiqlangandan keyin necha kunga yozish huquqi ochiladi. Masalan: 30",
         "kind": "int",
     },
     "ai_market_digest_enabled": {

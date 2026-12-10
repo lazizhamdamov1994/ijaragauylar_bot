@@ -28,15 +28,25 @@ from datetime import datetime, timedelta
 
 from telegram import ChatMemberUpdated, ChatPermissions, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ChatMemberStatus, ChatType, ParseMode
-from telegram.ext import ContextTypes
+from telegram.ext import ContextTypes, ConversationHandler
 
 from common.ai import ai_extract_listing_fields
 from common.config import ADMIN_IDS, CHANNEL_ID
-from common.db import get_setting, is_subscribed, set_setting
+from common.db import get_setting, set_setting
 from common.districts import detect_district, detect_phone, detect_price
-from bot.constants import TASHKENT_TZ
-from bot.db import minutes_since_last_listing, save_quick_listing, update_listing_status
-from bot.helpers import esc, is_staff
+from bot.constants import GROUP_SUB_WAIT_RECEIPT, TASHKENT_TZ
+from bot.db import (
+    approve_group_post_request,
+    get_group_post_request,
+    is_group_post_subscribed,
+    minutes_since_last_listing,
+    reject_group_post_request,
+    save_group_post_request,
+    save_quick_listing,
+    update_listing_status,
+    upsert_user,
+)
+from bot.helpers import card_html, card_payment_keyboard, esc, is_staff, main_menu_keyboard
 
 logger = logging.getLogger(__name__)
 
@@ -185,19 +195,24 @@ async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT
     if is_staff(user.id):
         return  # adminlar/moderatorlar guruhda erkin, nazoratsiz yozadi
 
-    subscribed, _ = is_subscribed(user.id)
+    # MUHIM: bu yerda umumiy Limit (is_subscribed) EMAS, maxsus
+    # "guruhga yozish huquqi" (is_group_post_subscribed) tekshiriladi -
+    # ikkisi butunlay ALOHIDA, mustaqil mahsul (narxi ham ancha arzon).
+    subscribed, _ = is_group_post_subscribed(user.id)
     if not subscribed:
         try:
             await context.bot.delete_message(chat.id, message.message_id)
         except Exception:
-            logger.exception("Limiti yo'q foydalanuvchi xabarini o'chirib bo'lmadi: %s", user.id)
+            logger.exception("Huquqi yo'q foydalanuvchi xabarini o'chirib bo'lmadi: %s", user.id)
+        price = int(get_setting("student_group_subscription_price", "10000") or "10000")
+        mention = f'<a href="tg://user?id={user.id}">{esc(user.full_name)}</a>'
         keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
-            "\U0001F513 Limit sotib olish", url=f"https://t.me/{context.bot.username}?start=buysub",
+            "\U0001F393 Limit sotib olish", url=f"https://t.me/{context.bot.username}?start=groupsub",
         )]])
         await _send_ephemeral_notice(
             context, chat.id,
-            "\U0001F512 Bu guruhga yozish uchun faol <b>Limit</b> (oylik obuna) kerak.\n\n"
-            "Pastdagi tugma orqali sotib oling \U0001F447",
+            f"\U0001F512 {mention}, bu guruhga yozish uchun faol <b>obuna yo'q</b>.\n\n"
+            f"Oylik obuna narxi — <b>{price:,} so'm</b>. Pastdagi tugma orqali sotib oling \U0001F447",
             keyboard,
         )
         return
@@ -281,3 +296,117 @@ async def job_promote_student_group(context: ContextTypes.DEFAULT_TYPE) -> None:
         set_setting("_last_student_group_promo_run_at", datetime.now(TASHKENT_TZ).isoformat())
     except Exception:
         logger.exception("Talabalar guruhi reklamasini kanalga yuborishda xatolik")
+
+
+# ============================= GURUHGA YOZISH HUQUQI (ALOHIDA, ARZON OBUNA) =============================
+# MUHIM: bu umumiy "Limit" (kanal uchun, qimmat) bilan HECH QANDAY aloqasi
+# yo'q mustaqil mahsulot - guruhga TO'G'RIDAN-TO'G'RI yozish huquqining
+# o'zi uchun, ancha arzon (student_group_subscription_price, standart
+# 10 000 so'm/oy). Chek admin tomonidan qo'lda tasdiqlanadi (AI avtomatik
+# tasdiqlash YO'Q - admin so'zi bilan "bot admin tasdiqlasa keyin guruhga
+# yozish limiti ochiladi").
+
+async def group_sub_entry(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    upsert_user(user.id, user.username, user.full_name)
+    target = update.message
+    active, expire = is_group_post_subscribed(user.id)
+    if active:
+        await target.reply_text(
+            f"✅ Sizda allaqachon faol guruhga yozish huquqi bor.\nMuddati: <b>{expire[:10]}</b> gacha.",
+            parse_mode=ParseMode.HTML,
+        )
+        return ConversationHandler.END
+
+    price = int(get_setting("student_group_subscription_price", "10000") or "10000")
+    text = card_html(price, purpose="Talabalar guruhiga yozish huquqi (1 oy)")
+    keyboard = card_payment_keyboard()
+    await target.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+    return GROUP_SUB_WAIT_RECEIPT
+
+
+async def group_sub_cancel_cb(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    await query.edit_message_text("❌ Bekor qilindi.")
+    return ConversationHandler.END
+
+
+async def group_sub_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message.photo:
+        await update.message.reply_text("⚠️ Iltimos, to'lov chekining skrinshotini RASM sifatida yuboring.")
+        return GROUP_SUB_WAIT_RECEIPT
+
+    user = update.effective_user
+    price = int(get_setting("student_group_subscription_price", "10000") or "10000")
+    receipt = update.message.photo[-1].file_id
+    req_id = save_group_post_request(user.id, user.username, user.full_name, receipt, price)
+
+    admin_keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ Tasdiqlash", callback_data=f"groupsub_approve_{req_id}"),
+        InlineKeyboardButton("❌ Rad etish", callback_data=f"groupsub_reject_{req_id}"),
+    ]])
+    caption = (
+        f"\U0001F393 <b>Talabalar guruhiga yozish huquqi so'rovi</b> #{req_id}\n\n"
+        f"\U0001F464 {esc(user.full_name)} (@{esc(user.username) or 'yo`q'})\n"
+        f"\U0001F194 user_id: {user.id}\n"
+        f"\U0001F4B0 Summasi: {price:,} so'm"
+    )
+    for admin_id in ADMIN_IDS:
+        try:
+            await context.bot.send_photo(admin_id, receipt, caption=caption, parse_mode=ParseMode.HTML, reply_markup=admin_keyboard)
+        except Exception:
+            logger.exception("Adminga (%s) guruh-yozish-huquqi so'rovini yuborib bo'lmadi", admin_id)
+
+    await update.message.reply_text(
+        "✅ Chekingiz qabul qilindi va admin ko'rib chiqishi uchun yuborildi.\n\n"
+        "Tasdiqlangach, guruhga yozish huquqingiz avtomatik ochiladi.",
+        reply_markup=main_menu_keyboard(user.id),
+    )
+    return ConversationHandler.END
+
+
+async def groupsub_approve_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not is_staff(query.from_user.id):
+        await query.answer("Sizda ruxsat yo'q.", show_alert=True)
+        return
+    await query.answer()
+    req_id = int(query.data.rsplit("_", 1)[1])
+    days = int(get_setting("student_group_subscription_days", "30") or "30")
+    user_id, expire_at = approve_group_post_request(req_id, days)
+    try:
+        await context.bot.send_message(
+            user_id,
+            f"✅ To'lovingiz tasdiqlandi! Talabalar guruhiga yozish huquqingiz faollashtirildi.\n"
+            f"Muddati: <b>{expire_at[:10]}</b> gacha.",
+            parse_mode=ParseMode.HTML,
+        )
+    except Exception:
+        logger.exception("Foydalanuvchiga (%s) guruh-yozish-huquqi tasdiqlash xabarini yuborib bo'lmadi", user_id)
+    try:
+        old_caption = query.message.caption or ""
+        await query.edit_message_caption(caption=old_caption + "\n\n✅ TASDIQLANDI", parse_mode=ParseMode.HTML)
+    except Exception:
+        logger.exception("Admin xabarini yangilab bo'lmadi (groupsub approve)")
+
+
+async def groupsub_reject_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    if not is_staff(query.from_user.id):
+        await query.answer("Sizda ruxsat yo'q.", show_alert=True)
+        return
+    await query.answer()
+    req_id = int(query.data.rsplit("_", 1)[1])
+    req = get_group_post_request(req_id)
+    reject_group_post_request(req_id, "Admin rad etdi")
+    if req:
+        try:
+            await context.bot.send_message(req["user_id"], "❌ To'lovingiz rad etildi. Savollar bo'lsa, adminga murojaat qiling.")
+        except Exception:
+            logger.exception("Foydalanuvchiga (%s) guruh-yozish-huquqi rad etish xabarini yuborib bo'lmadi", req["user_id"])
+    try:
+        old_caption = query.message.caption or ""
+        await query.edit_message_caption(caption=old_caption + "\n\n❌ RAD ETILDI", parse_mode=ParseMode.HTML)
+    except Exception:
+        logger.exception("Admin xabarini yangilab bo'lmadi (groupsub reject)")

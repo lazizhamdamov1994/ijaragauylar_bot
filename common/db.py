@@ -65,6 +65,18 @@ def init_schema() -> None:
             price_charged INTEGER, target_listing_id INTEGER, status TEXT DEFAULT 'pending', reject_reason TEXT,
             created_at TEXT, approved_at TEXT, expire_at TEXT)"""
     )
+    # MUHIM: bu umumiy "subscriptions" (Limit) jadvalidan BUTUNLAY ALOHIDA -
+    # talabalar guruhiga TO'G'RIDAN-TO'G'RI yozish huquqi ancha arzonroq,
+    # mustaqil mahsulot (student_group_subscription_price/_days sozlamalari),
+    # shuning uchun umumiy Limit (kanal uchun, ancha qimmat) bilan hech qachon
+    # aralashtirilmasligi uchun o'z jadvali va o'z is_group_post_subscribed()
+    # tekshiruviga ega.
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS group_post_subscriptions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, username TEXT, full_name TEXT,
+            receipt_photo TEXT, price_charged INTEGER, status TEXT DEFAULT 'pending', reject_reason TEXT,
+            created_at TEXT, approved_at TEXT, expire_at TEXT)"""
+    )
     conn.execute("""CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)""")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS blocked_phones (
@@ -301,6 +313,65 @@ def is_subscribed(user_id: int):
     if expire is None:
         return False, None
     return expire > datetime.now(), row["expire_at"]
+
+
+def is_group_post_subscribed(user_id: int):
+    """MUHIM: umumiy Limit (is_subscribed)dan BUTUNLAY ALOHIDA - talabalar
+    guruhiga to'g'ridan-to'g'ri yozish huquqi uchun mustaqil, arzonroq
+    oylik to'lov. Ikkisini ARALASHTIRMASLIK kerak (aks holda arzon
+    guruh-to'lovi bilan qimmat umumiy Limit huquqi "bepul" ochilib qoladi)."""
+    conn = db()
+    row = conn.execute(
+        "SELECT expire_at FROM group_post_subscriptions WHERE user_id = ? AND status = 'approved' ORDER BY expire_at DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    conn.close()
+    if not row or not row["expire_at"]:
+        return False, None
+    expire = safe_parse_dt(row["expire_at"])
+    if expire is None:
+        return False, None
+    return expire > datetime.now(), row["expire_at"]
+
+
+def save_group_post_request(user_id: int, username, full_name, receipt_photo: str, price_charged: int) -> int:
+    conn = db()
+    cur = conn.execute(
+        "INSERT INTO group_post_subscriptions (user_id, username, full_name, receipt_photo, price_charged, status, created_at) "
+        "VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+        (user_id, username, full_name, receipt_photo, price_charged, now_str()),
+    )
+    conn.commit()
+    req_id = cur.lastrowid
+    conn.close()
+    return req_id
+
+
+def get_group_post_request(req_id: int):
+    conn = db()
+    row = conn.execute("SELECT * FROM group_post_subscriptions WHERE id = ?", (req_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def approve_group_post_request(req_id: int, days: int):
+    req = get_group_post_request(req_id)
+    expire_at = (datetime.now() + timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    conn = db()
+    conn.execute(
+        "UPDATE group_post_subscriptions SET status = 'approved', approved_at = ?, expire_at = ? WHERE id = ?",
+        (now_str(), expire_at, req_id),
+    )
+    conn.commit()
+    conn.close()
+    return req["user_id"], expire_at
+
+
+def reject_group_post_request(req_id: int, reason: str) -> None:
+    conn = db()
+    conn.execute("UPDATE group_post_subscriptions SET status = 'rejected', reject_reason = ? WHERE id = ?", (reason, req_id))
+    conn.commit()
+    conn.close()
 
 
 def count_today_lucky_wheel_spins(user_id: int, spin_date: str) -> int:

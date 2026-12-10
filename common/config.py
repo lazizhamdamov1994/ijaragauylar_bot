@@ -108,6 +108,12 @@ DEFAULT_SETTINGS = {
     "student_group_invite_link": os.getenv("STUDENT_GROUP_INVITE_LINK", ""),
     "student_group_promo_interval_hours": "2",
     "student_group_post_cooldown_minutes": "15",
+    # MUHIM: bu - guruhga TO'G'RIDAN-TO'G'RI yozish huquqi uchun ALOHIDA,
+    # ancha arzonroq mahsulot - umumiy Limit (kanal uchun) narxi bilan
+    # ARALASHTIRILMAYDI (common.db'dagi group_post_subscriptions jadvali
+    # va is_group_post_subscribed() orqali butunlay mustaqil tekshiriladi).
+    "student_group_subscription_price": "10000",
+    "student_group_subscription_days": "30",
 }
 
 # ---- Telegram orqali kirish (shaxsiy kabinet) ----

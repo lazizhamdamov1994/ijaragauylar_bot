@@ -50,6 +50,11 @@ from common.db import (  # noqa: E402
     consume_bonus_view,
     count_prize_winners_since,
     user_already_won_today,
+    is_group_post_subscribed,
+    save_group_post_request,
+    get_group_post_request,
+    approve_group_post_request,
+    reject_group_post_request,
 )
 
 

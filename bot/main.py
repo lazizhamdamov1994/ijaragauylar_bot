@@ -161,6 +161,19 @@ def main():
         persistent=False,
     )
 
+    group_sub_conv = ConversationHandler(
+        entry_points=[
+            MessageHandler(filters.Regex(f"^{re.escape(BTN_GROUP_SUB)}$"), group_sub_entry),
+            CommandHandler("start", group_sub_entry, filters=filters.Regex(r"^/start groupsub$")),
+        ],
+        states={
+            GROUP_SUB_WAIT_RECEIPT: [CallbackQueryHandler(group_sub_cancel_cb, pattern="^nav_cancel$"), MessageHandler(~filters.COMMAND, group_sub_receipt)],
+        },
+        fallbacks=[CallbackQueryHandler(group_sub_cancel_cb, pattern="^nav_cancel$")],
+        name="group_sub_conv",
+        persistent=False,
+    )
+
     check_phone_conv = ConversationHandler(
         entry_points=[
             MessageHandler(filters.Regex(f"^{re.escape(BTN_CHECK_PHONE)}$"), check_phone_entry),
@@ -306,6 +319,7 @@ def main():
     app.add_handler(elon_conv)
     register_conv("elon_conv", elon_conv)  # force_reset_conversation funksiyasi buni topa olishi uchun
     app.add_handler(sub_conv)
+    app.add_handler(group_sub_conv)
     register_conv("sub_conv", sub_conv)
     app.add_handler(check_phone_conv)
     register_conv("check_phone_conv", check_phone_conv)
@@ -396,6 +410,8 @@ def main():
     # (bot/flow_student_group.py).
     app.add_handler(ChatMemberHandler(on_bot_chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
     app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.COMMAND, on_student_group_message))
+    app.add_handler(CallbackQueryHandler(groupsub_approve_router, pattern=r"^groupsub_approve_\d+$"))
+    app.add_handler(CallbackQueryHandler(groupsub_reject_router, pattern=r"^groupsub_reject_\d+$"))
     app.add_error_handler(error_handler)
 
     if app.job_queue:
