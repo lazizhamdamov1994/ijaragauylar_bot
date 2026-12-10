@@ -391,9 +391,11 @@ def main():
     app.add_handler(CallbackQueryHandler(help_topic_router, pattern=r"^help_(elon|limit|check|mening|hudud)$"))
     app.add_handler(CallbackQueryHandler(help_back_router, pattern="^help_back$"))
     app.add_handler(CallbackQueryHandler(blockcard_router, pattern=r"^blockcard_\d+_\d+$"))
-    # Talabalar guruhi: bot biror guruhda ADMIN etilgan zahoti yozish
-    # huquqini avtomatik cheklaydi (bot/flow_student_group.py).
+    # Talabalar guruhi: bot biror guruhda ADMIN etilgan zahoti ruxsatlarni
+    # o'rnatadi, keyin esa har bir guruh xabarini nazorat qiladi
+    # (bot/flow_student_group.py).
     app.add_handler(ChatMemberHandler(on_bot_chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
+    app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.COMMAND, on_student_group_message))
     app.add_error_handler(error_handler)
 
     if app.job_queue:
