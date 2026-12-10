@@ -409,7 +409,11 @@ def main():
     # o'rnatadi, keyin esa har bir guruh xabarini nazorat qiladi
     # (bot/flow_student_group.py).
     app.add_handler(ChatMemberHandler(on_bot_chat_member_update, ChatMemberHandler.MY_CHAT_MEMBER))
-    app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.COMMAND, on_student_group_message))
+    # MUHIM: filters.StatusUpdate.ALL (guruhga qo'shildi/chiqdi, xabar
+    # qadaldi va h.k. kabi XIZMAT xabarlari) ATAYIN chiqarib tashlangan -
+    # aks holda "X guruhga qo'shildi" xabari ham elon sifatida qabul
+    # qilinib/rad etilib, shikoyat tugmasi bilan javob berib qo'yardi.
+    app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.COMMAND & ~filters.StatusUpdate.ALL, on_student_group_message))
     app.add_handler(CallbackQueryHandler(groupsub_approve_router, pattern=r"^groupsub_approve_\d+$"))
     app.add_handler(CallbackQueryHandler(groupsub_reject_router, pattern=r"^groupsub_reject_\d+$"))
     app.add_error_handler(error_handler)

@@ -52,13 +52,17 @@ from bot.helpers import card_html, card_payment_keyboard, esc, is_staff, main_me
 
 logger = logging.getLogger(__name__)
 
-# MUHIM: bitta odamning ketma-ket (masalan 5 ta rasm, so'ng matn) xabarlari
-# shuncha soniya ICHIDA kelsa - BITTA e'lon urinishi hisoblanadi (15
-# daqiqalik kutish faqat SHU "to'plam"lar orasida tekshiriladi, har bir
-# alohida xabarga emas). Modul darajasidagi oddiy dict - botni qayta
-# ishga tushirish sessiyani yo'qotadi, lekin bu muammo emas (qisqa
-# muddatli, tugallanmagan loyihani qayta boshlash kifoya).
-SESSION_WINDOW_SECONDS = 20
+# MUHIM: bitta odamning ketma-ket (masalan avval rasmlar, BIR OZDAN
+# KEYIN alohida matn) xabarlari shuncha soniya ICHIDA kelsa - BITTA
+# e'lon urinishi hisoblanadi (15 daqiqalik kutish faqat SHU "to'plam"lar
+# orasida tekshiriladi). Shikoyat tugmasi bu oynani ENDI kutmaydi
+# (birinchi xabarning o'zida DARHOL chiqadi) - shuning uchun bu oynani
+# real foydalanuvchilar xatti-harakatiga (rasm yuklab, bir oz o'ylab,
+# keyin matn yozish) yetarlicha keng qoldirish xavfsiz: tor qilish
+# ENDI tezlikka yordam bermaydi, faqat "matn hali kelmadi" deb bekor
+# qilib yuborish xavfini oshiradi. Modul darajasidagi oddiy dict - botni
+# qayta ishga tushirish sessiyani yo'qotadi, lekin bu muammo emas.
+SESSION_WINDOW_SECONDS = 90
 NUDGE_AUTODELETE_SECONDS = 10
 _group_sessions: dict = {}
 
