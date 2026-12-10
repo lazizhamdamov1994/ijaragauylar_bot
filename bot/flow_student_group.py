@@ -283,8 +283,13 @@ async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT
     # MUHIM: bu yerda umumiy Limit (is_subscribed) EMAS, maxsus
     # "guruhga yozish huquqi" (is_group_post_subscribed) tekshiriladi -
     # ikkisi butunlay ALOHIDA, mustaqil mahsul (narxi ham ancha arzon).
+    # "student_group_paid_required" O'CHIQ bo'lsa (admin vaqtincha
+    # bepul qilib qo'ygan) - bu tekshiruv UMUMAN o'tkazilmaydi, HAMMA
+    # (obunasi bo'lmasa ham) yoza oladi - matn/makler-haqi tekshiruvi
+    # va 15 daqiqalik kutish esa baribir ishlab turaveradi.
+    paid_required = get_setting("student_group_paid_required", "1") == "1"
     subscribed, _ = is_group_post_subscribed(user.id)
-    if not subscribed:
+    if paid_required and not subscribed:
         try:
             await context.bot.delete_message(chat.id, message.message_id)
         except Exception:

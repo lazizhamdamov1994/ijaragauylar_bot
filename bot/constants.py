@@ -270,6 +270,11 @@ SETTINGS_FIELDS = {
         "hint": "To'lov tasdiqlangandan keyin necha kunga yozish huquqi ochiladi. Masalan: 30",
         "kind": "int",
     },
+    "student_group_paid_required": {
+        "label": "\U0001F393 Talabalar guruhi - yozish PULLIKmi?",
+        "hint": "YONIQ bo'lsa - faqat yozish huquqini sotib olganlar guruhga yoza oladi. O'CHIQ bo'lsa - HAMMA bepul yoza oladi (odamlar tizimga o'rganguncha vaqtincha o'chirib qo'yish uchun), lekin matn/makler-haqi tekshiruvlari va 15 daqiqalik kutish baribir ishlaydi.",
+        "kind": "bool",
+    },
     "auto_ban_report_threshold": {
         "label": "\U0001F6A8 Avtomatik bloklash - necha xil shikoyatdan keyin",
         "hint": "Bitta e'lon ustidan shuncha XIL foydalanuvchidan shikoyat tushsa, bot e'lon egasini AVTOMATIK bloklaydi. Masalan: 5",
