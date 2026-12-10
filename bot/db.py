@@ -197,6 +197,23 @@ def save_quick_listing(user_id: int, username, full_name, telefon: str, manzil: 
     return listing_id
 
 
+def update_group_draft_listing(listing_id: int, manzil: str, narx: str, xona: str, telefon: str, raw_text: str, photos: list) -> None:
+    """MUHIM: bu FAQAT talabalar guruhiga to'g'ridan-to'g'ri joylangan
+    e'lonning sessiya davomida (ketma-ket kelgan xabarlar asosida)
+    ICHKI qayta yangilanishi uchun - umumiy update_listing_fields()'dan
+    FARQLI o'laroq, bu yerda telefon/photos ham yangilanadi (chunki
+    sessiya hali tugamagan, foydalanuvchi hali yozishni davom ettirishi
+    mumkin - bu "o'z e'lonini keyinroq tahrirlash" emas, "hali yozib
+    bo'lmagan e'lonni to'ldirish")."""
+    conn = db()
+    conn.execute(
+        "UPDATE listings SET manzil=?, narx=?, xona=?, telefon=?, raw_text=?, photos=? WHERE id=?",
+        (manzil, narx, xona, telefon, raw_text, json.dumps(photos), listing_id),
+    )
+    conn.commit()
+    conn.close()
+
+
 def get_listing(listing_id: int):
     conn = db()
     row = conn.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()
