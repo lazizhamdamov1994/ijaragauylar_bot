@@ -75,6 +75,21 @@ _group_sessions: dict = {}
 # noto'g'ri ushlanib qolardi.
 _BROKER_FEE_KEYWORDS = ("makler haqi", "makler haqqi", "makler xizmati")
 
+# MUHIM: "uy kerak"/"kvartira kerak" kabi iboralar - bu ODDIY SO'ROV
+# (kimdir uy QIDIRMOQDA), E'LON EMAS (hech kim hali uyini ijaraga
+# TAKLIF qilmayapti) - shuning uchun bunday xabarlarga elon/shikoyat
+# tugmasi BUTUNLAY biriktirilmaydi (xabarning o'zi esa daxlsiz qoladi -
+# bu qoida buzilishi emas, oddiy suhbat).
+_SEEKER_KEYWORDS = (
+    "uy kerak", "kvartira kerak", "xona kerak", "ijara kerak",
+    "qidiryapman", "qidirmoqdaman", "izlayapman", "topib bering", "topib bera olasiz",
+)
+
+
+def _looks_like_seeker_message(text: str) -> bool:
+    low = (text or "").lower()
+    return any(kw in low for kw in _SEEKER_KEYWORDS)
+
 
 def _mentions_broker_fee(text: str) -> bool:
     """MUHIM: so'z birikmasi topilgan joydan DARHOL keyingi bo'lakda
@@ -210,6 +225,25 @@ async def _reject_group_session(context: ContextTypes.DEFAULT_TYPE, chat_id: int
     await _send_ephemeral_notice(context, chat_id, f"{mention}, {reason_text}")
 
 
+async def _withdraw_as_non_listing(context: ContextTypes.DEFAULT_TYPE, chat_id: int, session: dict) -> None:
+    """Bu HECH QANDAY qoida buzilishi EMAS - sessiya aslida "uy kerak"
+    kabi oddiy SO'ROV ekani aniqlandi, e'lon emas. Foydalanuvchining
+    xabari daxlsiz qoladi (o'chirilmaydi, ogohlantirish ham yo'q) -
+    faqat bot o'zi DARHOL yaratgan draft e'lon va shikoyat-tugmali
+    xabar jimgina bekor qilinadi (chunki shikoyat qiladigan e'lonning
+    o'zi yo'q)."""
+    if session.get("listing_id"):
+        try:
+            delete_listing_row(session["listing_id"])
+        except Exception:
+            logger.exception("So'rov xabari uchun yaratilgan draft e'lonni (%s) o'chirib bo'lmadi", session["listing_id"])
+    if session.get("button_message_id"):
+        try:
+            await context.bot.delete_message(chat_id, session["button_message_id"])
+        except Exception:
+            logger.exception("So'rov xabari tagidagi shikoyat tugmasini (%s) o'chirib bo'lmadi", session["button_message_id"])
+
+
 async def _finalize_group_session(context: ContextTypes.DEFAULT_TYPE) -> None:
     """SESSION_WINDOW_SECONDS ichida yangi xabar kelmadi - demak foydalanuvchi
     elonini yozib bo'ldi. E'lon (va shikoyat tugmasi) ALLAQACHON birinchi
@@ -226,6 +260,18 @@ async def _finalize_group_session(context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     raw_text = "\n".join(t for t in session["texts"] if t).strip()
+
+    # MUHIM: "uy kerak" kabi so'rov xabarlari - e'lon EMAS, shuning
+    # uchun shikoyat tugmasi kerak emas. Agar bu allaqachon birinchi
+    # xabarning o'zidayoq aniqlangan bo'lsa (listing_id yo'q) - bu yerda
+    # qilinadigan hech narsa qolmagan. Aks holda (masalan birinchi
+    # xabar rasm edi, so'rov matni keyinroq kelgan bo'lsa) - hozir
+    # aniqlab, draft'ni jimgina bekor qilamiz.
+    if session.get("listing_id") is None:
+        return
+    if _looks_like_seeker_message(raw_text):
+        await _withdraw_as_non_listing(context, chat_id, session)
+        return
 
     # MUHIM: faqat rasm, HECH QANDAY matnsiz yuborilgan "elon" qabul
     # qilinmaydi (admin so'zi bilan: "alohida rasmni o'zini yuborsam
@@ -332,42 +378,54 @@ async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT
             )
             return
 
-        # MUHIM: e'lon (va shikoyat tugmasi) BIRINCHI xabarning o'zidayoq
-        # DARHOL yaratiladi - yakuniy tekshiruv (matn bormi, makler-haqi
-        # so'zlari yo'qmi) faqat sessiya tugagach (_finalize_group_session)
-        # bajariladi; mos kelmasa, bu draft o'sha yerda butunlay bekor
-        # qilinadi (_reject_group_session).
         photos_so_far = [photo_id] if photo_id else []
-        fields = _extract_fields(text)
-        try:
-            listing_id = save_quick_listing(
-                user.id, user.username, user.full_name,
-                fields["telefon"], fields["manzil"], fields["narx"], text, photos_so_far,
-            )
-            update_listing_status(listing_id, "approved", channel_msg_id=message.message_id)
-        except Exception:
-            logger.exception("Guruh uchun draft e'lon yaratib bo'lmadi: user_id=%s", user.id)
-            return
 
-        button_message_id = None
-        try:
-            keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
-                "⚠️ Firibgardan shikoyat", callback_data=f"chcomplain_{listing_id}",
-            )]])
-            sent = await context.bot.send_message(
-                chat.id, "Bu e'londan shikoyat qilish uchun pastdagi tugmani bosing \U0001F447",
-                reply_to_message_id=message.message_id, reply_markup=keyboard,
-            )
-            button_message_id = sent.message_id
-        except Exception:
-            logger.exception("Guruh elonining tagiga shikoyat tugmasini DARHOL qo'yib bo'lmadi: listing_id=%s", listing_id)
+        # MUHIM: "uy kerak"/"kvartira kerak" kabi SO'ROV xabarlari e'lon
+        # emas - ularga elon/shikoyat tugmasi umuman yaratilmaydi (xabar
+        # o'zi daxlsiz, erkin suhbat sifatida qoladi).
+        if _looks_like_seeker_message(text):
+            session = {
+                "texts": [text] if text else [], "photos": photos_so_far, "message_ids": [message.message_id],
+                "first_message_id": message.message_id, "user_id": user.id, "full_name": user.full_name,
+                "username": user.username, "listing_id": None, "button_message_id": None,
+            }
+            _group_sessions[key] = session
+        else:
+            # MUHIM: e'lon (va shikoyat tugmasi) BIRINCHI xabarning
+            # o'zidayoq DARHOL yaratiladi - yakuniy tekshiruv (matn
+            # bormi, makler-haqi so'zlari yo'qmi, so'rov emasmi) faqat
+            # sessiya tugagach (_finalize_group_session) bajariladi;
+            # mos kelmasa, bu draft o'sha yerda butunlay bekor qilinadi.
+            fields = _extract_fields(text)
+            try:
+                listing_id = save_quick_listing(
+                    user.id, user.username, user.full_name,
+                    fields["telefon"], fields["manzil"], fields["narx"], text, photos_so_far,
+                )
+                update_listing_status(listing_id, "approved", channel_msg_id=message.message_id)
+            except Exception:
+                logger.exception("Guruh uchun draft e'lon yaratib bo'lmadi: user_id=%s", user.id)
+                return
 
-        session = {
-            "texts": [text] if text else [], "photos": photos_so_far, "message_ids": [message.message_id],
-            "first_message_id": message.message_id, "user_id": user.id, "full_name": user.full_name,
-            "username": user.username, "listing_id": listing_id, "button_message_id": button_message_id,
-        }
-        _group_sessions[key] = session
+            button_message_id = None
+            try:
+                keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
+                    "⚠️ Etiroz", callback_data=f"chcomplain_{listing_id}",
+                )]])
+                sent = await context.bot.send_message(
+                    chat.id, "Savol yoki muammo bo'lsa, pastdagi tugmadan foydalaning \U0001F447",
+                    reply_to_message_id=message.message_id, reply_markup=keyboard,
+                )
+                button_message_id = sent.message_id
+            except Exception:
+                logger.exception("Guruh elonining tagiga shikoyat tugmasini DARHOL qo'yib bo'lmadi: listing_id=%s", listing_id)
+
+            session = {
+                "texts": [text] if text else [], "photos": photos_so_far, "message_ids": [message.message_id],
+                "first_message_id": message.message_id, "user_id": user.id, "full_name": user.full_name,
+                "username": user.username, "listing_id": listing_id, "button_message_id": button_message_id,
+            }
+            _group_sessions[key] = session
     else:
         old_job = session.pop("job", None)
         if old_job:
@@ -380,15 +438,18 @@ async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT
 
         # Draftni DARHOL (tezkor, AI'siz) yangilab boramiz - shunda
         # shikoyat tugmasi tagidagi elon ham jonli ravishda to'lib boradi.
-        raw_text_so_far = "\n".join(t for t in session["texts"] if t).strip()
-        fields = _extract_fields(raw_text_so_far)
-        try:
-            update_group_draft_listing(
-                session["listing_id"], fields["manzil"], fields["narx"], "", fields["telefon"],
-                raw_text_so_far, session["photos"],
-            )
-        except Exception:
-            logger.exception("Guruh draft e'lonini (%s) jonli yangilashda xatolik", session["listing_id"])
+        # MUHIM: "uy kerak" kabi so'rov sifatida klassifikatsiya
+        # qilingan sessiyada listing_id yo'q - yangilash shart emas.
+        if session.get("listing_id"):
+            raw_text_so_far = "\n".join(t for t in session["texts"] if t).strip()
+            fields = _extract_fields(raw_text_so_far)
+            try:
+                update_group_draft_listing(
+                    session["listing_id"], fields["manzil"], fields["narx"], "", fields["telefon"],
+                    raw_text_so_far, session["photos"],
+                )
+            except Exception:
+                logger.exception("Guruh draft e'lonini (%s) jonli yangilashda xatolik", session["listing_id"])
 
     if context.job_queue:
         session["job"] = context.job_queue.run_once(
