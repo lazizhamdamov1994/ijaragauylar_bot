@@ -116,6 +116,7 @@ DEFAULT_SETTINGS = {
     "student_group_subscription_days": "30",
     "student_group_paid_required": "1",
     "auto_ban_report_threshold": "5",
+    "trusted_vouch_threshold": "5",
 }
 
 # ---- Telegram orqali kirish (shaxsiy kabinet) ----

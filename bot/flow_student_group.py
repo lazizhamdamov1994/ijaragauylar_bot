@@ -37,13 +37,19 @@ from common.districts import detect_district, detect_phone, detect_price
 from bot.constants import GROUP_SUB_WAIT_RECEIPT, TASHKENT_TZ
 from bot.db import (
     approve_group_post_request,
+    count_vouches_for_listing,
     delete_listing_row,
     get_group_post_request,
+    get_listing,
+    has_user_vouched,
     is_group_post_subscribed,
+    is_group_trusted_poster,
+    mark_group_trusted_poster,
     minutes_since_last_listing,
     reject_group_post_request,
     save_group_post_request,
     save_quick_listing,
+    save_vouch,
     update_group_draft_listing,
     update_listing_status,
     upsert_user,
@@ -83,6 +89,7 @@ _BROKER_FEE_KEYWORDS = ("makler haqi", "makler haqqi", "makler xizmati")
 _SEEKER_KEYWORDS = (
     "uy kerak", "kvartira kerak", "xona kerak", "ijara kerak",
     "qidiryapman", "qidirmoqdaman", "izlayapman", "topib bering", "topib bera olasiz",
+    "joy bormi", "joy bo'shmi", "o'rin bormi",
 )
 
 
@@ -409,16 +416,17 @@ async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT
 
             button_message_id = None
             try:
-                keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
-                    "⚠️ Etiroz", callback_data=f"chcomplain_{listing_id}",
-                )]])
+                keyboard = InlineKeyboardMarkup([[
+                    InlineKeyboardButton("✅ Ishonchli", callback_data=f"groupvouch_{listing_id}"),
+                    InlineKeyboardButton("⚠️ Etiroz", callback_data=f"chcomplain_{listing_id}"),
+                ]])
                 sent = await context.bot.send_message(
-                    chat.id, "Savol yoki muammo bo'lsa, pastdagi tugmadan foydalaning \U0001F447",
+                    chat.id, "Ushbu e'lon haqida fikringiz bo'lsa, pastdagi tugmalardan foydalaning \U0001F447",
                     reply_to_message_id=message.message_id, reply_markup=keyboard,
                 )
                 button_message_id = sent.message_id
             except Exception:
-                logger.exception("Guruh elonining tagiga shikoyat tugmasini DARHOL qo'yib bo'lmadi: listing_id=%s", listing_id)
+                logger.exception("Guruh elonining tagiga tugmalarni DARHOL qo'yib bo'lmadi: listing_id=%s", listing_id)
 
             session = {
                 "texts": [text] if text else [], "photos": photos_so_far, "message_ids": [message.message_id],
@@ -614,3 +622,55 @@ async def groupsub_reject_router(update: Update, context: ContextTypes.DEFAULT_T
         await query.edit_message_caption(caption=old_caption + "\n\n❌ RAD ETILDI", parse_mode=ParseMode.HTML)
     except Exception:
         logger.exception("Admin xabarini yangilab bo'lmadi (groupsub reject)")
+
+
+async def groupvouch_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Guruhdagi "✅ Ishonchli" tugmasi - har qanday guruh a'zosi (faqat
+    o'zining elonidan tashqari, va bitta e'longa bir martadan) ovoz
+    bera oladi. E'lon trusted_vouch_threshold (standart 5) ta XIL
+    ovozga yetsa, e'lon EGASI doimiy "ishonchli e'lon beruvchi"
+    ro'yxatiga (admin panelda ko'rinadigan) qo'shiladi."""
+    query = update.callback_query
+    listing_id = int(query.data.rsplit("_", 1)[1])
+    voter_id = query.from_user.id
+
+    listing = get_listing(listing_id)
+    if not listing or listing["status"] != "approved":
+        await query.answer("Bu e'lon endi faol emas.", show_alert=True)
+        return
+    if listing["user_id"] == voter_id:
+        await query.answer("O'z e'loningizga ovoz bera olmaysiz.", show_alert=True)
+        return
+    if has_user_vouched(listing_id, voter_id):
+        await query.answer("Siz bu e'longa allaqachon ovoz bergansiz. Rahmat!", show_alert=True)
+        return
+
+    save_vouch(listing_id, voter_id)
+    await query.answer("✅ Ovozingiz uchun rahmat!")
+
+    owner_id = listing["user_id"]
+    if is_group_trusted_poster(owner_id):
+        return
+    threshold = int(get_setting("trusted_vouch_threshold", "5") or "5")
+    if count_vouches_for_listing(listing_id) >= threshold:
+        mark_group_trusted_poster(owner_id, listing.get("full_name"), listing.get("username"), listing_id)
+        try:
+            await context.bot.send_message(
+                owner_id,
+                "\U0001F31F Tabriklaymiz! Guruh a'zolari ishonchingizni tasdiqladi — "
+                "siz endi <b>ishonchli e'lon beruvchilar</b> ro'yxatidasiz.",
+                parse_mode=ParseMode.HTML,
+            )
+        except Exception:
+            logger.exception("Ishonchli-poster xabarini (%s) yuborib bo'lmadi", owner_id)
+        for admin_id in ADMIN_IDS:
+            try:
+                await context.bot.send_message(
+                    admin_id,
+                    f"✅ Yangi ishonchli e'lon beruvchi: {esc(listing.get('full_name'))} "
+                    f"(@{esc(listing.get('username')) or 'yo`q'}, user_id: {owner_id}) — "
+                    f"e'lon #{listing_id} {threshold}+ ovoz oldi.",
+                    parse_mode=ParseMode.HTML,
+                )
+            except Exception:
+                logger.exception("Adminga (%s) ishonchli-poster xabarini yuborib bo'lmadi", admin_id)

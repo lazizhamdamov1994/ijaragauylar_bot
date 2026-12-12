@@ -104,6 +104,24 @@ def init_schema() -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
             reason TEXT, created_at TEXT)"""
     )
+    # MUHIM: "Etiroz" (listing_reports) ning qarama-qarshisi - guruh
+    # a'zolari bir-birining e'lonini "✅ Ishonchli" deb ovoz berib
+    # tasdiqlashi (listing_vouches). Bitta e'lon admin belgilagan
+    # chegaraga (trusted_vouch_threshold) yetgan ovoz olsa, e'lon EGASI
+    # doimiy "ishonchli e'lon beruvchi" ro'yxatiga (group_trusted_posters)
+    # qo'shiladi - bu umumiy is_trusted_poster() (helpers.py, e'lonlar
+    # sonidan avtomatik hisoblanadigan)dan BUTUNLAY ALOHIDA, faqat
+    # talabalar guruhi uchun, odamlarning o'zi tasdiqlagan ro'yxat.
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS listing_vouches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id INTEGER NOT NULL, voter_user_id INTEGER NOT NULL,
+            created_at TEXT)"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS group_trusted_posters (
+            user_id INTEGER PRIMARY KEY, full_name TEXT, username TEXT,
+            source_listing_id INTEGER, trusted_at TEXT)"""
+    )
     conn.execute(
         """CREATE TABLE IF NOT EXISTS phone_reveals (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, listing_id INTEGER NOT NULL, revealed_at TEXT)"""

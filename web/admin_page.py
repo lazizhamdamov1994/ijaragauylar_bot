@@ -3,9 +3,12 @@ Admin panel (/admin) - parol bilan himoyalangan, ichki boshqaruv sahifasi.
 Butun HTML/CSS/JS bitta statik shablon (server tomonidan hisoblanadigan
 o'zgaruvchi yo'q - ma'lumotlar JS orqali /api/* dan olinadi).
 """
+import html
+
 from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 
+from bot.db import list_group_trusted_posters
 from web.auth import check_auth
 
 router = APIRouter()
@@ -15,6 +18,51 @@ router = APIRouter()
 @router.get("/admin", response_class=HTMLResponse)
 def dashboard_page(user: str = Depends(check_auth)):
     return ADMIN_HTML
+
+
+@router.get("/admin/ishonchli-elonchilar", response_class=HTMLResponse)
+def group_trusted_posters_page(user: str = Depends(check_auth)):
+    """Talabalar guruhida a'zolarning o'zi ovoz berib tasdiqlagan
+    "ishonchli e'lon beruvchilar" ro'yxati (bot/flow_student_group.py'dagi
+    groupvouch_router shakllantiradi) - oddiy, bitta jadvalli sahifa."""
+    rows = list_group_trusted_posters()
+    if rows:
+        body = "".join(
+            f"<tr><td>{html.escape(str(r['user_id']))}</td>"
+            f"<td>{html.escape(r['full_name'] or '')}</td>"
+            f"<td>{('@' + html.escape(r['username'])) if r['username'] else '—'}</td>"
+            f"<td>#{html.escape(str(r['source_listing_id'] or ''))}</td>"
+            f"<td>{html.escape((r['trusted_at'] or '')[:16])}</td></tr>"
+            for r in rows
+        )
+    else:
+        body = "<tr><td colspan='5' class='empty'>Hali hech kim ishonchli deb belgilanmagan.</td></tr>"
+    return f"""<!DOCTYPE html>
+<html lang="uz"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ishonchli e'lon beruvchilar - Admin Panel</title>
+<style>
+  :root {{ --brand: #FF3B5C; --ink: #101826; --muted: #6B7690; --line: #EAEDF3; --bg: #F5F7FB; }}
+  * {{ box-sizing: border-box; }}
+  body {{ font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--ink); margin: 0; padding: 32px 24px; }}
+  h1 {{ font-size: 22px; margin: 0 0 4px; }}
+  p.sub {{ color: var(--muted); margin: 0 0 24px; font-size: 14px; }}
+  a.back {{ color: var(--brand); text-decoration: none; font-size: 14px; display: inline-block; margin-bottom: 16px; }}
+  table {{ width: 100%; max-width: 900px; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(16,24,38,0.06); }}
+  th, td {{ text-align: left; padding: 12px 16px; font-size: 14px; border-bottom: 1px solid var(--line); }}
+  th {{ background: #fafbfd; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }}
+  tr:last-child td {{ border-bottom: none; }}
+  td.empty {{ text-align: center; color: var(--muted); padding: 32px; }}
+</style></head>
+<body>
+  <a class="back" href="/admin">&larr; Admin panelga qaytish</a>
+  <h1>✅ Ishonchli e'lon beruvchilar</h1>
+  <p class="sub">Talabalar guruhida a'zolarning o'zi ovoz berib tasdiqlagan foydalanuvchilar ro'yxati ({len(rows)} ta).</p>
+  <table>
+    <thead><tr><th>User ID</th><th>Ism</th><th>Username</th><th>Manba e'lon</th><th>Qachon</th></tr></thead>
+    <tbody>{body}</tbody>
+  </table>
+</body></html>"""
 
 
 

@@ -31,6 +31,8 @@ import tempfile
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+from common.db import get_setting
+
 logger = logging.getLogger(__name__)
 
 CANVAS_W, CANVAS_H = 1080, 1920  # Instagram Reels/Stories uchun tik (9:16) format
@@ -179,8 +181,22 @@ INFO_BOX_BOTTOM = INFO_BOX_TOP + INFO_BOX_H
 # stiker ANIQ shu chegaradan yuqorida, "xavfsiz zona"da joylashadi
 # (haqiqiy sinov videosida tekshirilgan/tasdiqlangan chegaralar).
 CTA_BANNER_TOP, CTA_BANNER_BOTTOM = 1560, 1750
-CTA_LINE1 = "UY EGASI RAQAMI"
-CTA_LINE2 = "TELEGRAM KANALIMIZDA"
+
+
+def _cta_lines() -> tuple:
+    """MUHIM (admin bilan kelishilgan): oldingi "TELEGRAM KANALIMIZDA"
+    matni raqam BEPUL va HAMMAGA ochiqdek taassurot qoldirar edi - bu
+    tekinga uy izlab kelib, hafsalasi pir bo'lgan odamlar oqimini
+    keltirib chiqargan. Endi narx ANIQ ko'rsatiladi (sozlamadan, qattiq
+    yozilgan son emas) - bu ham ishonchli (aniq raqam - "jiddiy xizmat"
+    taassuroti), ham filtr vazifasini bajaradi (narxni ko'rib, jiddiy
+    bo'lmagan "tekinchi" qidiruvchilar oldindan elimlanadi)."""
+    try:
+        price = int(get_setting("subscription_price", "50000") or "50000")
+        price_text = f"{price:,}".replace(",", " ") + " SO'M"
+    except Exception:
+        price_text = "LIMIT EVAZIGA"
+    return price_text, "FAQAT LIMIT EGALARIGA"
 
 
 def _draw_sticker_box(overlay: Image.Image, x0: int, y0: int, x1: int, y1: int, fill: tuple, radius: int = STICKER_RADIUS) -> None:
@@ -250,11 +266,12 @@ def _draw_cta_banner(canvas: Image.Image) -> Image.Image:
     icon_cy = (CTA_BANNER_TOP + CTA_BANNER_BOTTOM) // 2
     _draw_phone_icon(overlay, STICKER_X0 + 76, icon_cy, badge_r=34, icon_color=(*STICKER_GREEN, 255))
 
+    cta_line1, cta_line2 = _cta_lines()
     draw = ImageDraw.Draw(overlay, "RGBA")
     line1_font = _load_font(48)
     line2_font = _load_font(40)
-    _centered_text(draw, CTA_BANNER_TOP + 30, CTA_LINE1, line1_font, fill=(255, 255, 255, 255))
-    _centered_text(draw, CTA_BANNER_TOP + 98, CTA_LINE2, line2_font, fill=(255, 255, 255, 255))
+    _centered_text(draw, CTA_BANNER_TOP + 30, cta_line1, line1_font, fill=(255, 255, 255, 255))
+    _centered_text(draw, CTA_BANNER_TOP + 98, cta_line2, line2_font, fill=(255, 255, 255, 255))
 
     return Image.alpha_composite(canvas, overlay).convert("RGB")
 

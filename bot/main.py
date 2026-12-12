@@ -416,6 +416,7 @@ def main():
     app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.COMMAND & ~filters.StatusUpdate.ALL, on_student_group_message))
     app.add_handler(CallbackQueryHandler(groupsub_approve_router, pattern=r"^groupsub_approve_\d+$"))
     app.add_handler(CallbackQueryHandler(groupsub_reject_router, pattern=r"^groupsub_reject_\d+$"))
+    app.add_handler(CallbackQueryHandler(groupvouch_router, pattern=r"^groupvouch_\d+$"))
     app.add_error_handler(error_handler)
 
     if app.job_queue:

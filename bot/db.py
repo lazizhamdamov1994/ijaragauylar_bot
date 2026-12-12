@@ -308,6 +308,57 @@ def count_reports_for_listing(listing_id: int) -> int:
     return n
 
 
+def has_user_vouched(listing_id: int, user_id: int) -> bool:
+    conn = db()
+    row = conn.execute("SELECT 1 FROM listing_vouches WHERE listing_id = ? AND voter_user_id = ?", (listing_id, user_id)).fetchone()
+    conn.close()
+    return row is not None
+
+
+def count_vouches_for_listing(listing_id: int) -> int:
+    conn = db()
+    n = conn.execute("SELECT COUNT(*) c FROM listing_vouches WHERE listing_id = ?", (listing_id,)).fetchone()["c"]
+    conn.close()
+    return n
+
+
+def save_vouch(listing_id: int, voter_user_id: int) -> None:
+    conn = db()
+    conn.execute(
+        "INSERT INTO listing_vouches (listing_id, voter_user_id, created_at) VALUES (?, ?, ?)",
+        (listing_id, voter_user_id, now_str()),
+    )
+    conn.commit()
+    conn.close()
+
+
+def is_group_trusted_poster(user_id: int) -> bool:
+    conn = db()
+    row = conn.execute("SELECT 1 FROM group_trusted_posters WHERE user_id = ?", (user_id,)).fetchone()
+    conn.close()
+    return row is not None
+
+
+def mark_group_trusted_poster(user_id: int, full_name, username, source_listing_id: int) -> None:
+    conn = db()
+    conn.execute(
+        "INSERT OR REPLACE INTO group_trusted_posters (user_id, full_name, username, source_listing_id, trusted_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (user_id, full_name, username, source_listing_id, now_str()),
+    )
+    conn.commit()
+    conn.close()
+
+
+def list_group_trusted_posters(limit: int = 500) -> list:
+    conn = db()
+    rows = conn.execute(
+        "SELECT * FROM group_trusted_posters ORDER BY trusted_at DESC LIMIT ?", (limit,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
 def count_user_reports_today(user_id: int) -> int:
     today = datetime.now().strftime("%Y-%m-%d")
     conn = db()

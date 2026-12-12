@@ -280,6 +280,11 @@ SETTINGS_FIELDS = {
         "hint": "Bitta e'lon ustidan shuncha XIL foydalanuvchidan shikoyat tushsa, bot e'lon egasini AVTOMATIK bloklaydi. Masalan: 5",
         "kind": "int",
     },
+    "trusted_vouch_threshold": {
+        "label": "✅ Ishonchli deb belgilash - necha xil ovozdan keyin",
+        "hint": "Talabalar guruhidagi bitta e'lon shuncha XIL foydalanuvchidan «✅ Ishonchli» ovoz olsa, e'lon EGASI doimiy «ishonchli e'lon beruvchi» ro'yxatiga qo'shiladi (admin panelda ko'rinadi). Masalan: 5",
+        "kind": "int",
+    },
     "ai_market_digest_enabled": {
         "label": "\U0001F4F0 Kunlik AI bozor tahlili posti",
         "hint": "Yoqilsa, har kuni kechqurun AI bozor tahlili loyihasini tayyorlab, tasdiqlash uchun adminlarga yuboradi (avtomatik e'lon qilinmaydi).",
