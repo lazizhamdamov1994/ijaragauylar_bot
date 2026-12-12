@@ -31,8 +31,6 @@ import tempfile
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from common.db import get_setting
-
 logger = logging.getLogger(__name__)
 
 CANVAS_W, CANVAS_H = 1080, 1920  # Instagram Reels/Stories uchun tik (9:16) format
@@ -187,16 +185,11 @@ def _cta_lines() -> tuple:
     """MUHIM (admin bilan kelishilgan): oldingi "TELEGRAM KANALIMIZDA"
     matni raqam BEPUL va HAMMAGA ochiqdek taassurot qoldirar edi - bu
     tekinga uy izlab kelib, hafsalasi pir bo'lgan odamlar oqimini
-    keltirib chiqargan. Endi narx ANIQ ko'rsatiladi (sozlamadan, qattiq
-    yozilgan son emas) - bu ham ishonchli (aniq raqam - "jiddiy xizmat"
-    taassuroti), ham filtr vazifasini bajaradi (narxni ko'rib, jiddiy
-    bo'lmagan "tekinchi" qidiruvchilar oldindan elimlanadi)."""
-    try:
-        price = int(get_setting("subscription_price", "50000") or "50000")
-        price_text = f"{price:,}".replace(",", " ") + " SO'M"
-    except Exception:
-        price_text = "LIMIT EVAZIGA"
-    return price_text, "FAQAT LIMIT EGALARIGA"
+    keltirib chiqargan. Endi raqam FAQAT Limit (obuna) egalariga
+    ko'rinishi ANIQ aytiladi - ishonchli (jiddiy xizmat taassuroti) va
+    filtr vazifasini bajaradi (tekinchi qidiruvchilar oldindan
+    elimlanadi)."""
+    return "RAQAM KANALIMIZDA", "LIMIT EGALARIGA KO'RINADI"
 
 
 def _draw_sticker_box(overlay: Image.Image, x0: int, y0: int, x1: int, y1: int, fill: tuple, radius: int = STICKER_RADIUS) -> None:
