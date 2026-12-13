@@ -8,7 +8,10 @@
 *.db-journal
 *.sqlite
 *.sqlite3
-bot_persistence.pkl
+*.pkl
+
+# Zaxira nusxalar (job_daily_backup shu yerga yozadi)
+backups/
 
 # Rasm keshi
 photo_cache/
