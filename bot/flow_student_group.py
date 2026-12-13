@@ -90,6 +90,10 @@ _SEEKER_KEYWORDS = (
     "uy kerak", "kvartira kerak", "xona kerak", "ijara kerak",
     "qidiryapman", "qidirmoqdaman", "izlayapman", "topib bering", "topib bera olasiz",
     "joy bormi", "joy bo'shmi", "o'rin bormi",
+    # MUHIM: ko'p odam kirill harflarida va ruscha yozadi - lotin
+    # iboralarining o'zi YETARLI EMAS (haqiqiy misol: "студиа кере" -
+    # "kerak"ning so'zlashuv/kirill shakli - oldin ushlanmagan edi).
+    "кере", "керак", "нужна квартира", "нужен дом", "ищу квартиру", "ищу жилье", "сниму квартиру",
 )
 
 
@@ -311,6 +315,19 @@ async def _finalize_group_session(context: ContextTypes.DEFAULT_TYPE) -> None:
     narx = extracted.get("narx") or fields["narx"]
     xona = extracted.get("xona") or ""
     telefon = fields["telefon"]
+
+    # MUHIM: manzil (tuman/hudud) HECH QANDAY usulda (AI ham, regex ham)
+    # aniqlanmasa - bu "Aniqlanmagan" degan foydasiz yozuv bilan saytga
+    # chiqib ketmasligi kerak (haqiqiy xato: kirill/g'alati matnli
+    # xabar shu holda saytda paydo bo'lgan edi). Manzilsiz "elon"
+    # odatda yo aralash/noaniq matn, yo seeker-filtr ushlamagan so'rov.
+    if manzil == "Aniqlanmagan":
+        await _reject_group_session(
+            context, chat_id, session,
+            "e'lon qabul qilinmadi — manzil (tuman/hudud nomi) aniq ko'rsatilmagan. "
+            "Iltimos, qaysi tuman/hududda ekanini aniq yozib, qaytadan yuboring.",
+        )
+        return
 
     try:
         update_group_draft_listing(session["listing_id"], manzil, narx, xona, telefon, raw_text, session["photos"])
