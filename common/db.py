@@ -22,6 +22,19 @@ logger = logging.getLogger(__name__)
 def db() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    # MUHIM (Bosqich 1A - majburiy texnik tuzatish):
+    # - journal_mode=WAL: bot (yozuvchi) va sayt (o'quvchi) bir vaqtda
+    #   bazaga kirganda "database is locked" xatosini kamaytiradi -
+    #   WAL rejimida o'qish va yozish bir-birini deyarli to'sqinlik
+    #   qilmaydi (eski rejimda yozuv butun bazani qulflardi).
+    # - busy_timeout=5000: agar baribir qulflanish bo'lsa, SQLite darhol
+    #   xato qaytarmasdan, 5 soniyagacha kutib, qulf ochilishini kutadi.
+    # - foreign_keys=ON: SQLite'da standart o'chirilgan - yoqilmasa,
+    #   xato (tog'ri) ma'lumotlarga ishora qiluvchi yozuvlar "silkib"
+    #   yozilib qolishi mumkin edi.
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 

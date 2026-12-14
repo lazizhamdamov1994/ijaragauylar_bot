@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import urllib.parse
 from datetime import datetime, timedelta
 from datetime import time as dtime
@@ -314,15 +315,76 @@ async def job_generate_market_digest(context: ContextTypes.DEFAULT_TYPE):
             logger.exception("Bozor digest loyihasini yuborib bo'lmadi: admin_id=%s", admin_id)
 
 
+BACKUP_DIR = "backups"
+BACKUP_RETENTION_DAYS = 14
+BACKUP_MAX_TELEGRAM_MB = 45
+
+
 async def job_daily_backup(context: ContextTypes.DEFAULT_TYPE):
-    """Har kuni bazaning zaxira nusxasini FAQAT asosiy adminlarga (moderatorlarga
-    emas - bu nozik ma'lumot) fayl qilib yuboradi."""
+    """Har kuni bazaning IZCHIL (consistent) zaxira nusxasini oladi -
+    xom faylni to'g'ridan-to'g'ri o'qish o'rniga sqlite3'ning o'z
+    conn.backup() funksiyasidan foydalanadi: WAL rejimida xom faylning
+    o'zi ba'zan hali diskka to'liq ko'chirilmagan so'nggi
+    o'zgarishlarni o'tkazib yuborishi mumkin edi, backup() esa har doim
+    TO'LIQ va izchil nusxa beradi. Oxirgi BACKUP_RETENTION_DAYS kunlik
+    nusxa saqlanadi, eskilari o'chiriladi. Fayl BACKUP_MAX_TELEGRAM_MB
+    dan katta bo'lsa, Telegram orqali yuborilmaydi (hajmi va Bot
+    API'ning fayl yuborish chegarasiga yaqinlashishi sabab) - o'rniga
+    adminga shunchaki hajmi va serverdagi joyi haqida ogohlantirish
+    boradi, zaxiraning o'zi baribir serverda saqlanib qoladi."""
     if not os.path.exists(DB_PATH):
         return
+    os.makedirs(BACKUP_DIR, exist_ok=True)
     today = datetime.now().strftime("%Y-%m-%d")
+    backup_path = os.path.join(BACKUP_DIR, f"zaxira_{today}.db")
+
+    try:
+        src = sqlite3.connect(DB_PATH)
+        dst = sqlite3.connect(backup_path)
+        with dst:
+            src.backup(dst)
+        dst.close()
+        src.close()
+    except Exception:
+        logger.exception("Zaxira nusxa olishda xatolik")
+        for admin_id in ADMIN_IDS:
+            try:
+                await context.bot.send_message(
+                    admin_id, "\u26a0\ufe0f Kunlik zaxira nusxa olishda XATOLIK yuz berdi \u2014 server loglarini tekshiring.",
+                )
+            except Exception:
+                logger.exception("Adminga zaxira-xato ogohlantirishini yuborib bo'lmadi: admin_id=%s", admin_id)
+        return
+
+    try:
+        cutoff = datetime.now() - timedelta(days=BACKUP_RETENTION_DAYS)
+        for fname in os.listdir(BACKUP_DIR):
+            if not (fname.startswith("zaxira_") and fname.endswith(".db")):
+                continue
+            fpath = os.path.join(BACKUP_DIR, fname)
+            if datetime.fromtimestamp(os.path.getmtime(fpath)) < cutoff:
+                os.remove(fpath)
+    except Exception:
+        logger.exception("Eski zaxira nusxalarni tozalashda xatolik")
+
+    size_mb = os.path.getsize(backup_path) / (1024 * 1024)
+    if size_mb > BACKUP_MAX_TELEGRAM_MB:
+        for admin_id in ADMIN_IDS:
+            try:
+                await context.bot.send_message(
+                    admin_id,
+                    f"\U0001F4BE Kunlik zaxira nusxa olindi ({today}, {size_mb:.1f} MB) \u2014 "
+                    f"fayl Telegram orqali yuborish uchun juda katta, serverda <code>{backup_path}</code> "
+                    f"manzilida saqlandi.",
+                    parse_mode=ParseMode.HTML,
+                )
+            except Exception:
+                logger.exception("Adminga zaxira-hajmi ogohlantirishini yuborib bo'lmadi: admin_id=%s", admin_id)
+        return
+
     for admin_id in ADMIN_IDS:
         try:
-            with open(DB_PATH, "rb") as f:
+            with open(backup_path, "rb") as f:
                 await context.bot.send_document(
                     admin_id, document=f, filename=f"zaxira_{today}.db",
                     caption=f"\U0001F4BE Kunlik avtomatik zaxira nusxa \u2014 {today}",
