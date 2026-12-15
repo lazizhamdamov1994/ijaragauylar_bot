@@ -140,7 +140,6 @@ def _kimlarga_badges(kimlarga: str) -> list:
 
 _CATEGORY_LABELS = {
     "tasdiqlangan": "\u2705 <b>Tasdiqlangan e'lon</b>",
-    "subarenda": "\U0001F3E2 <b>Ijaraga Uylar tomonidan boshqariladi</b>",
     "premium": "\U0001F48E <b>Premium e'lon</b>",
 }
 _RENTAL_TYPE_LABELS = {

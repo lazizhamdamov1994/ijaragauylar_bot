@@ -298,7 +298,7 @@ def api_stats(user: str = Depends(check_auth)):
         "SELECT COALESCE(category,'egadan') cat, COUNT(*) c FROM listings "
         "WHERE status='approved' AND COALESCE(expired,0)=0 GROUP BY cat ORDER BY c DESC"
     ).fetchall()
-    cat_label_map = {"egadan": "Egasidan", "tasdiqlangan": "✅ Tasdiqlangan", "subarenda": "\U0001F3E2 Subarenda", "premium": "\U0001F48E Premium"}
+    cat_label_map = {"egadan": "Egasidan", "tasdiqlangan": "✅ Tasdiqlangan", "premium": "\U0001F48E Premium"}
     category_breakdown = [{"label": cat_label_map.get(r["cat"], r["cat"]), "c": r["c"]} for r in cat_rows]
 
     active_rows = conn.execute(

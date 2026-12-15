@@ -537,15 +537,15 @@ async def fixbuttons_job(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def setcategory_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Admin buyrug'i: /setcategory <elon_id> <toifa>
-    toifa: egadan, tasdiqlangan, subarenda, premium"""
+    toifa: egadan, tasdiqlangan, premium"""
     if not is_admin(update.effective_user.id):
         return
-    valid = {"egadan", "tasdiqlangan", "subarenda", "premium"}
+    valid = {"egadan", "tasdiqlangan", "premium"}
     args = context.args
     if len(args) != 2 or not args[0].isdigit() or args[1] not in valid:
         await update.message.reply_text(
             "Foydalanish: <code>/setcategory ID toifa</code>\n\n"
-            "Toifalar: <code>egadan</code>, <code>tasdiqlangan</code>, <code>subarenda</code>, <code>premium</code>\n\n"
+            "Toifalar: <code>egadan</code>, <code>tasdiqlangan</code>, <code>premium</code>\n\n"
             "Masalan: <code>/setcategory 42 tasdiqlangan</code>",
             parse_mode=ParseMode.HTML,
         )

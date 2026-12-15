@@ -712,7 +712,6 @@ def photo_url(file_id: str) -> str:
 
 CATEGORY_LABELS = {
     "tasdiqlangan": ("\u2705 Tasdiqlangan", "cat-verified"),
-    "subarenda": ("\U0001F3E2 Subarenda", "cat-subarenda"),
     "premium": ("\U0001F48E Premium", "cat-premium"),
 }
 

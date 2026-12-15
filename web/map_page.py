@@ -190,7 +190,6 @@ PUBLIC_MAP_HTML = """<!DOCTYPE html>
 <div id="legend-box">
   <div class="legend-row"><span class="dot" style="background:#ff5470;"></span> <span data-i18n="cat_egadan">Egasidan (oddiy)</span></div>
   <div class="legend-row"><span class="dot" style="background:#16a34a;"></span> <span data-i18n="cat_tasdiqlangan_plain">Tasdiqlangan</span></div>
-  <div class="legend-row"><span class="dot" style="background:#2563eb;"></span> <span data-i18n="cat_subarenda_plain">Subarenda</span></div>
   <div class="legend-row"><span class="dot" style="background:#d97706;"></span> <span data-i18n="cat_premium_plain">Premium</span></div>
   <div class="legend-row" style="margin-top:6px;border-top:1px solid var(--map-line);padding-top:6px;">\u26a1 <span data-i18n="legend_top">TOP \u2014 pullik e'lon</span></div>
 </div>
@@ -216,7 +215,6 @@ PUBLIC_MAP_HTML = """<!DOCTYPE html>
       <div class="fp-chip active" data-cat=""><span class="dot" style="background:#94a3b8;"></span> <span data-i18n="cat_all">Barchasi</span></div>
       <div class="fp-chip" data-cat="egadan"><span class="dot" style="background:#ff5470;"></span> <span data-i18n="cat_egadan_plain">Egasidan</span></div>
       <div class="fp-chip" data-cat="tasdiqlangan"><span class="dot" style="background:#16a34a;"></span> <span data-i18n="cat_tasdiqlangan_plain">Tasdiqlangan</span></div>
-      <div class="fp-chip" data-cat="subarenda"><span class="dot" style="background:#2563eb;"></span> <span data-i18n="cat_subarenda_plain">Subarenda</span></div>
       <div class="fp-chip" data-cat="premium"><span class="dot" style="background:#d97706;"></span> <span data-i18n="cat_premium_plain">Premium</span></div>
     </div>
   </div>
@@ -235,19 +233,19 @@ PUBLIC_MAP_HTML = """<!DOCTYPE html>
 const MAP_LANG = "__LANG__";
 const MI18N = {
   uz: { page_title: "Ijaraga Uylar — Interaktiv xarita", loading: "Xarita yuklanmoqda...", filter_btn: "Filtr", locate_title: "Mening joylashuvim", legend_title: "Belgilar", close_title: "Yopish",
-        cat_egadan: "Egasidan (oddiy)", cat_egadan_plain: "Egasidan", cat_tasdiqlangan_plain: "Tasdiqlangan", cat_subarenda_plain: "Subarenda", cat_premium_plain: "Premium",
+        cat_egadan: "Egasidan (oddiy)", cat_egadan_plain: "Egasidan", cat_tasdiqlangan_plain: "Tasdiqlangan", cat_premium_plain: "Premium",
         legend_top: "TOP \u2014 pullik e'lon", rooms_label: "Xonalar soni", rooms_any: "Farqi yo'q", category_label: "Toifa",
         cat_all: "Barchasi", top_only: "Faqat TOP e'lonlar", apply_btn: "Qo'llash", count_suffix: "ta e'lon",
         detail_btn: "Batafsil", channel_btn: "Kanalda", no_address: "Manzil ko'rsatilmagan", map_error: "\u26a0\ufe0f Xarita yuklanmadi. Internet aloqangizni tekshirib, sahifani qayta yuklang.",
         locate_error: "Joylashuvni aniqlab bo'lmadi. Brauzer sozlamalarida ruxsat berilganini tekshiring." },
   ru: { page_title: "Ijaraga Uylar \u2014 \u0418\u043d\u0442\u0435\u0440\u0430\u043a\u0442\u0438\u0432\u043d\u0430\u044f \u043a\u0430\u0440\u0442\u0430", loading: "\u041a\u0430\u0440\u0442\u0430 \u0437\u0430\u0433\u0440\u0443\u0436\u0430\u0435\u0442\u0441\u044f...", filter_btn: "\u0424\u0438\u043b\u044c\u0442\u0440", locate_title: "\u041c\u043e\u0451 \u043c\u0435\u0441\u0442\u043e\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435", legend_title: "\u041e\u0431\u043e\u0437\u043d\u0430\u0447\u0435\u043d\u0438\u044f", close_title: "\u0417\u0430\u043a\u0440\u044b\u0442\u044c",
-        cat_egadan: "\u041e\u0442 \u0445\u043e\u0437\u044f\u0438\u043d\u0430 (\u043e\u0431\u044b\u0447\u043d.)", cat_egadan_plain: "\u041e\u0442 \u0445\u043e\u0437\u044f\u0438\u043d\u0430", cat_tasdiqlangan_plain: "\u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043e", cat_subarenda_plain: "\u0421\u0443\u0431\u0430\u0440\u0435\u043d\u0434\u0430", cat_premium_plain: "\u041f\u0440\u0435\u043c\u0438\u0443\u043c",
+        cat_egadan: "\u041e\u0442 \u0445\u043e\u0437\u044f\u0438\u043d\u0430 (\u043e\u0431\u044b\u0447\u043d.)", cat_egadan_plain: "\u041e\u0442 \u0445\u043e\u0437\u044f\u0438\u043d\u0430", cat_tasdiqlangan_plain: "\u041f\u0440\u043e\u0432\u0435\u0440\u0435\u043d\u043e", cat_premium_plain: "\u041f\u0440\u0435\u043c\u0438\u0443\u043c",
         legend_top: "\u0422\u041e\u041f \u2014 \u043f\u043b\u0430\u0442\u043d\u043e\u0435 \u043e\u0431\u044a\u044f\u0432\u043b\u0435\u043d\u0438\u0435", rooms_label: "\u041a\u043e\u043b\u0438\u0447\u0435\u0441\u0442\u0432\u043e \u043a\u043e\u043c\u043d\u0430\u0442", rooms_any: "\u041d\u0435\u0432\u0430\u0436\u043d\u043e", category_label: "\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f",
         cat_all: "\u0412\u0441\u0435", top_only: "\u0422\u043e\u043b\u044c\u043a\u043e \u0422\u041e\u041f \u043e\u0431\u044a\u044f\u0432\u043b\u0435\u043d\u0438\u044f", apply_btn: "\u041f\u0440\u0438\u043c\u0435\u043d\u0438\u0442\u044c", count_suffix: "\u043e\u0431\u044a\u044f\u0432\u043b\u0435\u043d\u0438\u0439",
         detail_btn: "\u041f\u043e\u0434\u0440\u043e\u0431\u043d\u0435\u0435", channel_btn: "\u0412 \u043a\u0430\u043d\u0430\u043b\u0435", no_address: "\u0410\u0434\u0440\u0435\u0441 \u043d\u0435 \u0443\u043a\u0430\u0437\u0430\u043d", map_error: "\u26a0\ufe0f \u041a\u0430\u0440\u0442\u0430 \u043d\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043b\u0430\u0441\u044c. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u0438\u043d\u0442\u0435\u0440\u043d\u0435\u0442-\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435 \u0438 \u043e\u0431\u043d\u043e\u0432\u0438\u0442\u0435 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443.",
         locate_error: "\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043e\u043f\u0440\u0435\u0434\u0435\u043b\u0438\u0442\u044c \u043c\u0435\u0441\u0442\u043e\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u0438\u0435. \u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043d\u0438\u044f \u0432 \u043d\u0430\u0441\u0442\u0440\u043e\u0439\u043a\u0430\u0445 \u0431\u0440\u0430\u0443\u0437\u0435\u0440\u0430." },
   en: { page_title: "Ijaraga Uylar — Interactive Map", loading: "Loading map...", filter_btn: "Filter", locate_title: "My location", legend_title: "Legend", close_title: "Close",
-        cat_egadan: "From owner (regular)", cat_egadan_plain: "From owner", cat_tasdiqlangan_plain: "Verified", cat_subarenda_plain: "Sublease", cat_premium_plain: "Premium",
+        cat_egadan: "From owner (regular)", cat_egadan_plain: "From owner", cat_tasdiqlangan_plain: "Verified", cat_premium_plain: "Premium",
         legend_top: "TOP \u2014 paid listing", rooms_label: "Rooms", rooms_any: "Any", category_label: "Category",
         cat_all: "All", top_only: "TOP listings only", apply_btn: "Apply", count_suffix: "listings",
         detail_btn: "Details", channel_btn: "On channel", no_address: "Address not provided", map_error: "\u26a0\ufe0f Map failed to load. Check your internet connection and reload the page.",
@@ -267,8 +265,8 @@ function trackClick(listingId) {
   fetch('/api/track-click/' + listingId, { method: 'POST' }).catch(() => {});
 }
 
-const CATEGORY_COLORS = { egadan: '#ff5470', tasdiqlangan: '#16a34a', subarenda: '#2563eb', premium: '#d97706' };
-const CATEGORY_LABELS = { egadan: ML.cat_egadan_plain || 'Egasidan', tasdiqlangan: '\u2705 ' + ML.cat_tasdiqlangan_plain, subarenda: '\U0001F3E2 ' + ML.cat_subarenda_plain, premium: '\U0001F48E ' + ML.cat_premium_plain };
+const CATEGORY_COLORS = { egadan: '#ff5470', tasdiqlangan: '#16a34a', premium: '#d97706' };
+const CATEGORY_LABELS = { egadan: ML.cat_egadan_plain || 'Egasidan', tasdiqlangan: '\u2705 ' + ML.cat_tasdiqlangan_plain, premium: '\U0001F48E ' + ML.cat_premium_plain };
 
 let map, cluster, allListings = [], userMarker = null;
 
