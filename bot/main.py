@@ -175,7 +175,6 @@ def main():
     check_phone_conv = ConversationHandler(
         entry_points=[
             MessageHandler(filters.Regex(f"^{re.escape(BTN_CHECK_PHONE)}$"), check_phone_entry),
-            CommandHandler("start", check_phone_entry, filters=filters.Regex(r"^/start checkphone$")),
         ],
         states={CHECK_PHONE_WAIT: [CallbackQueryHandler(check_phone_cancel, pattern="^nav_cancel$"), MessageHandler(filters.TEXT & ~filters.COMMAND, check_phone_receive)]},
         fallbacks=[CallbackQueryHandler(check_phone_cancel, pattern="^nav_cancel$")],
@@ -383,7 +382,6 @@ def main():
     app.add_handler(CallbackQueryHandler(channel_complain_button, pattern=r"^chcomplain_\d+$"))
     app.add_handler(CallbackQueryHandler(channel_elon_button, pattern="^chelon$"))
     app.add_handler(CallbackQueryHandler(channel_buysub_button, pattern="^chbuysub$"))
-    app.add_handler(CallbackQueryHandler(channel_checkphone_button, pattern="^chcheckphone$"))
     app.add_handler(CallbackQueryHandler(staleconfirm_router, pattern=r"^staleconfirm_\d+$"))
     app.add_handler(CallbackQueryHandler(staleignore_router, pattern=r"^staleignore_\d+$"))
     app.add_handler(CallbackQueryHandler(fraudblock_router, pattern=r"^fraudblock_\d+$"))

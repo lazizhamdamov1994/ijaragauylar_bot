@@ -1,6 +1,6 @@
 """
 Asosiy menyu, /start, "Yordam" (mavzu bo'yicha), va "Raqamni tekshirish"
-funksiyalari.
+(faqat admin uchun) funksiyalari.
 """
 import asyncio
 import difflib
@@ -65,7 +65,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Odatiy holatda bu chuqur-havola viewing_conv'ning O'Z kirish nuqtasi
         # orqali ushlanadi (u shu generik start()dan OLDIN ro'yxatdan
         # o'tkazilgan) - bu yerga faqat "qaytgan foydalanuvchi" noyob holatida
-        # tushadi, xuddi elon/buysub/checkphone kabi.
+        # tushadi, xuddi elon/buysub kabi.
         await update.message.reply_text(
             "\U0001F5D3 Ko'rish vaqtini band qilish uchun, iltimos, \"Uy egasi raqami\" tugmasini qayta bosib, "
             "chiqqan xabar tagidagi tugmani bosing.",
@@ -81,7 +81,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             pass
         return
 
-    # QUYIDAGI 3 TA HOLAT: agar tegishli suhbat (elon_conv/sub_conv/check_phone_conv)
+    # QUYIDAGI 2 TA HOLAT: agar tegishli suhbat (elon_conv/sub_conv)
     # o'z ichki CommandHandler kirish nuqtasi orqali TO'G'RIDAN-TO'G'RI ishlagan
     # bo'lsa (eng ko'p uchraydigan holat), bu yerga umuman yetib kelmaydi. Bu yerga
     # faqat ikki noyob holatda tushadi: (1) foydalanuvchi biror jarayonda "qolib
@@ -102,15 +102,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard = ReplyKeyboardMarkup([[BTN_SUBSCRIPTION]], resize_keyboard=True)
         await update.message.reply_text(
             "\U0001F513 Limit sotib olmoqchimisiz?\n\nPastdagi tugmani bosing \U0001F447",
-            reply_markup=keyboard,
-        )
-        return
-
-    if payload == "checkphone":
-        force_reset_conversation(context, "check_phone_conv", user.id)
-        keyboard = ReplyKeyboardMarkup([[BTN_CHECK_PHONE]], resize_keyboard=True)
-        await update.message.reply_text(
-            "\U0001F50D Raqam tekshirmoqchimisiz?\n\nPastdagi tugmani bosing \U0001F447",
             reply_markup=keyboard,
         )
         return
@@ -387,7 +378,6 @@ async def statsperiod_router(update: Update, context: ContextTypes.DEFAULT_TYPE)
 HELP_TOPIC_LABELS = {
     "elon": "\U0001F4DD E'lon qanday beriladi?",
     "limit": "\U0001F513 Limit qanday ishlaydi?",
-    "check": "\U0001F50D Raqamni tekshirish nima?",
     "mening": "\U0001F4CB Mening e'lonlarim nima?",
     "hudud": "\U0001F514 Hudud bo'yicha xabar nima?",
 }
@@ -415,12 +405,6 @@ def get_help_topic_text(topic: str) -> str:
             "Har bir yangi foydalanuvchiga bir nechta uy egasi raqamini <b>bepul</b> ko'rish imkoni beriladi.\n\n"
             f"Bepul ko'rishlar tugagach, <b>{subscription_price():,} so'm / {subscription_days()} kun</b> evaziga "
             f"limit sotib olib, shu muddat davomida kanaldagi <b>barcha</b> uy egalari bilan cheklovsiz bog'lana olasiz."
-        )
-    if topic == "check":
-        return (
-            "\U0001F50D <b>Raqamni tekshirish nima?</b>\n\n"
-            "Agar sizga biror telefon raqami shubhali tuyulsa, shu tugma orqali uni yozib tekshirishingiz mumkin.\n\n"
-            "Agar bu raqam bo'yicha oldin shikoyat qayd etilgan bo'lsa, sizni ogohlantiramiz."
         )
     if topic == "mening":
         return (
@@ -464,11 +448,11 @@ async def help_back_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 
-# ============================= RAQAMNI TEKSHIRISH (hammaga) =============================
-
-# ============================= RAQAMNI TEKSHIRISH (hammaga) =============================
+# ============================= RAQAMNI TEKSHIRISH (faqat admin) =============================
 
 async def check_phone_entry(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        return ConversationHandler.END
     keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("\u274c Bekor qilish", callback_data="nav_cancel")]])
     await update.message.reply_text(
         "\U0001F50D Tekshirmoqchi bo'lgan telefon raqamini yozing (+998...):", reply_markup=keyboard

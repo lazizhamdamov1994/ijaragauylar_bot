@@ -340,30 +340,10 @@ async def post_block_announcement(context: ContextTypes.DEFAULT_TYPE) -> None:
         "o'sha e'lon ustidan <b>Etiroz</b> yuboring. Biz tekshirib, firibgarni bloklaymiz.\n\n"
         f"\U0001F4CA Jami bloklangan raqamlar: <b>{total_blocked} ta</b>"
     )
-    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("\U0001F50D Raqamni tekshirish", callback_data="chcheckphone")]])
     try:
-        await context.bot.send_message(CHANNEL_ID, text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        await context.bot.send_message(CHANNEL_ID, text, parse_mode=ParseMode.HTML)
     except Exception:
         logger.exception("Bloklash e'lonini kanalga yuborib bo'lmadi")
-
-
-async def channel_checkphone_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Kanaldagi bloklash-e'lonidagi \"Raqamni tekshirish\" tugmasi - CALLBACK
-    orqali, ishonchli ishlaydigan mos-tugma usuli bilan."""
-    query = update.callback_query
-    user = query.from_user
-    force_reset_conversation(context, "check_phone_conv", user.id)
-    try:
-        await context.bot.send_message(
-            user.id, "\U0001F50D Raqam tekshirmoqchimisiz?\n\nPastdagi tugmani bosing \U0001F447",
-            reply_markup=ReplyKeyboardMarkup([[BTN_CHECK_PHONE]], resize_keyboard=True),
-        )
-        await query.answer(url=f"https://t.me/{context.bot.username}")
-    except Exception:
-        try:
-            await query.answer(url=f"https://t.me/{context.bot.username}?start=checkphone")
-        except Exception:
-            logger.exception("Kanal orqali raqam-tekshirish oynasini ochishda xatolik")
 
 
 async def job_weekly_top_location(context: ContextTypes.DEFAULT_TYPE) -> None:
