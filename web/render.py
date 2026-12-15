@@ -133,7 +133,7 @@ TRANSLATIONS = {
     "stat_users": {"uz": "Foydalanuvchi", "ru": "\u041f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u0435\u0439", "en": "Users"},
     "stat_nofee": {"uz": "Maklersiz", "ru": "\u0411\u0435\u0437 \u043a\u043e\u043c\u0438\u0441\u0441\u0438\u0438", "en": "Commission-free"},
     "insta_banner_title": {"uz": "Bizni Instagramda kuzatib boring", "ru": "\u0421\u043b\u0435\u0434\u0438\u0442\u0435 \u0437\u0430 \u043d\u0430\u043c\u0438 \u0432 Instagram", "en": "Follow us on Instagram"},
-    "insta_banner_sub": {"uz": "Yangi e'lonlar, ijara maslahatlari va omadli g'ildirak natijalari \u2014 har kuni stories'da", "ru": "\u041d\u043e\u0432\u044b\u0435 \u043e\u0431\u044a\u044f\u0432\u043b\u0435\u043d\u0438\u044f \u0438 \u0441\u043e\u0432\u0435\u0442\u044b \u043f\u043e \u0430\u0440\u0435\u043d\u0434\u0435 \u043a\u0430\u0436\u0434\u044b\u0439 \u0434\u0435\u043d\u044c \u0432 stories", "en": "New listings and rental tips every day in stories"},
+    "insta_banner_sub": {"uz": "Yangi e'lonlar va ijara maslahatlari \u2014 har kuni stories'da", "ru": "\u041d\u043e\u0432\u044b\u0435 \u043e\u0431\u044a\u044f\u0432\u043b\u0435\u043d\u0438\u044f \u0438 \u0441\u043e\u0432\u0435\u0442\u044b \u043f\u043e \u0430\u0440\u0435\u043d\u0434\u0435 \u043a\u0430\u0436\u0434\u044b\u0439 \u0434\u0435\u043d\u044c \u0432 stories", "en": "New listings and rental tips every day in stories"},
     "insta_banner_cta": {"uz": "Obuna bo'lish", "ru": "\u041f\u043e\u0434\u043f\u0438\u0441\u0430\u0442\u044c\u0441\u044f", "en": "Follow"},
     "rt_all": {"uz": "Barchasi", "ru": "\u0412\u0441\u0435", "en": "All"},
     "rt_uzoq_muddat": {"uz": "Uzoq muddat", "ru": "\u0414\u043e\u043b\u0433\u043e\u0441\u0440\u043e\u0447\u043d\u043e", "en": "Long-term"},

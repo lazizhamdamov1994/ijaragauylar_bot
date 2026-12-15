@@ -405,63 +405,6 @@ def reject_group_post_request(req_id: int, reason: str) -> None:
     conn.close()
 
 
-def count_today_lucky_wheel_spins(user_id: int, spin_date: str) -> int:
-    conn = db()
-    n = conn.execute(
-        "SELECT COUNT(*) c FROM lucky_wheel_spins WHERE user_id = ? AND spin_date = ?", (user_id, spin_date)
-    ).fetchone()["c"]
-    conn.close()
-    return n
-
-
-def record_lucky_wheel_spin(user_id: int, full_name: str, username: str, spin_date: str, prize_days: int, prize_type: str = "none") -> None:
-    conn = db()
-    conn.execute(
-        "INSERT INTO lucky_wheel_spins (user_id, full_name, username, spin_date, prize_days, prize_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (user_id, full_name, username, spin_date, prize_days, prize_type, now_str()),
-    )
-    conn.commit()
-    conn.close()
-
-
-def get_lucky_wheel_winners(spin_date: str) -> list:
-    conn = db()
-    rows = conn.execute(
-        "SELECT user_id, full_name, username, prize_days, prize_type FROM lucky_wheel_spins "
-        "WHERE spin_date = ? AND prize_type != 'none' ORDER BY prize_days DESC, id ASC",
-        (spin_date,),
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
-def count_prize_winners_since(prize_type: str, since_date: str) -> int:
-    """Berilgan sanadan buyon (shu sana ham hisobga olinadi) muayyan
-    yutuq turini NECHTA ALOHIDA foydalanuvchi yutganini hisoblaydi -
-    kunlik/haftalik/oylik kvotani tekshirish uchun (masalan "bugun
-    kuniga 2 tadan ortiq 1-kunlik Limit berilmasin")."""
-    conn = db()
-    n = conn.execute(
-        "SELECT COUNT(DISTINCT user_id) c FROM lucky_wheel_spins WHERE prize_type = ? AND spin_date >= ?",
-        (prize_type, since_date),
-    ).fetchone()["c"]
-    conn.close()
-    return n
-
-
-def user_already_won_today(user_id: int, today: str) -> bool:
-    """Bitta foydalanuvchi bir kunda faqat BIR MARTA yutishi mumkin -
-    qolgan urinishlari bo'lsa ham, bugun allaqachon yutgan bo'lsa yangi
-    yutuq berilmaydi (omad boshqa odamlarga ham tegishi uchun)."""
-    conn = db()
-    row = conn.execute(
-        "SELECT 1 FROM lucky_wheel_spins WHERE user_id = ? AND spin_date = ? AND prize_type != 'none' LIMIT 1",
-        (user_id, today),
-    ).fetchone()
-    conn.close()
-    return row is not None
-
-
 def user_bonus_views(user_id: int) -> int:
     conn = db()
     row = conn.execute("SELECT bonus_views FROM users WHERE user_id = ?", (user_id,)).fetchone()
@@ -481,27 +424,6 @@ def consume_bonus_view(user_id: int) -> None:
     conn.execute("UPDATE users SET bonus_views = MAX(COALESCE(bonus_views, 0) - 1, 0) WHERE user_id = ?", (user_id,))
     conn.commit()
     conn.close()
-
-
-def get_lucky_wheel_streak_days(user_id: int, today: str) -> int:
-    """Foydalanuvchi BUGUNGI kundan OLDIN nechta kun ketma-ket o'yinda
-    qatnashganini hisoblaydi (bugungi kun hisobga olinmaydi - bu funksiya
-    birinchi urinishdan oldin chaqiriladi, shuning uchun "bugun" hali
-    hisobga kirmaydi). Natija - bugun qo'shimcha urinish berish uchun
-    ishlatiladi (streak bonus)."""
-    conn = db()
-    rows = conn.execute(
-        "SELECT DISTINCT spin_date FROM lucky_wheel_spins WHERE user_id = ? ORDER BY spin_date DESC LIMIT 60",
-        (user_id,),
-    ).fetchall()
-    conn.close()
-    dates = {r["spin_date"] for r in rows}
-    streak = 0
-    cursor = datetime.strptime(today, "%Y-%m-%d") - timedelta(days=1)
-    while cursor.strftime("%Y-%m-%d") in dates:
-        streak += 1
-        cursor -= timedelta(days=1)
-    return streak
 
 
 def create_banner(photo_file_id: str, title: str, subtitle: str, link_url: str) -> int:
@@ -604,20 +526,6 @@ def set_testimonial_channel_post(testimonial_id: int, message_id: int) -> None:
     conn.execute("UPDATE testimonials SET channel_message_id = ? WHERE id = ?", (message_id, testimonial_id))
     conn.commit()
     conn.close()
-
-
-def get_lucky_wheel_leaderboard(since_date: str, limit: int = 5) -> list:
-    """Berilgan sanadan buyon ENG KO'P yutgan foydalanuvchilar (umumiy
-    yutilgan kun soni bo'yicha) - haftalik/oylik reyting posti uchun."""
-    conn = db()
-    rows = conn.execute(
-        "SELECT user_id, full_name, username, COUNT(*) wins, SUM(prize_days) total_days "
-        "FROM lucky_wheel_spins WHERE spin_date >= ? AND prize_type != 'none' "
-        "GROUP BY user_id ORDER BY total_days DESC, wins DESC LIMIT ?",
-        (since_date, limit),
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
 
 
 def grant_bonus_subscription_days(user_id: int, days: int) -> str:

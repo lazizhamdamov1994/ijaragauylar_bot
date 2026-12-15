@@ -185,61 +185,6 @@ SETTINGS_FIELDS = {
         "hint": "Egasi shu necha kun davomida \"hali bo'shmi?\" so'roviga javob bermasa (tasdiqlamasa), e'lon kanal/bazadan BUTUNLAY o'chiriladi (server joyini tejash uchun). Masalan: 30",
         "kind": "int",
     },
-    "lucky_wheel_enabled": {
-        "label": "\U0001F3B0 Kunlik \"Omad g'ildiragi\" o'yini",
-        "hint": "Yoqilsa, har kuni kanalga \"Omadingizni sinab ko'ring\" posti avtomatik joylanadi va obunachilar bepul Limit (1/5/30 kun) yutib olishlari mumkin bo'ladi.",
-        "kind": "bool",
-    },
-    "lucky_wheel_post_hour": {
-        "label": "\U0001F3B0 Omad g'ildiragi - postni qaysi soatda joylash (0-23)",
-        "hint": "Har kuni shu soatda (Toshkent vaqti) kanalga yangi o'yin posti avtomatik joylanadi. Masalan: 19",
-        "kind": "int",
-    },
-    "lucky_wheel_attempts_per_day": {
-        "label": "\U0001F3B0 Omad g'ildiragi - kuniga nechta urinish",
-        "hint": "Bitta foydalanuvchi bir kunda nechta marta \"omadini sinashi\" mumkinligini yozing. Masalan: 3",
-        "kind": "int",
-    },
-    "lucky_wheel_daily_cap_limit1": {
-        "label": "\U0001F3B0 1-kunlik Limit - kuniga nechta kishi yutishi mumkin",
-        "hint": "Shu sondan ortiq kishi bugun 1 kunlik bepul Limit yutolmaydi (necha kishi o'ynashidan qat'iy nazar). Masalan: 2",
-        "kind": "int",
-    },
-    "lucky_wheel_daily_cap_view1": {
-        "label": "\U0001F3B0 Bitta bepul ko'rish - kuniga nechta kishi yutishi mumkin",
-        "hint": "Shu sondan ortiq kishi bugun \"1 marta bepul telefon ko'rish\" yutolmaydi. Masalan: 2",
-        "kind": "int",
-    },
-    "lucky_wheel_weekly_cap_limit5": {
-        "label": "\U0001F3B0 5-kunlik Limit - haftasiga nechta kishi yutishi mumkin",
-        "hint": "Faqat hafta oxirida (shanba/yakshanba) berilishi mumkin. Masalan: 1",
-        "kind": "int",
-    },
-    "lucky_wheel_monthly_cap_limit30": {
-        "label": "\U0001F3B0 30-kunlik SUPER yutuq - oyiga nechta kishi yutishi mumkin",
-        "hint": "Oyda shu sondan ortiq kishi 30 kunlik Limit yutolmaydi. Masalan: 1",
-        "kind": "int",
-    },
-    "lucky_wheel_chance_limit1": {
-        "label": "\U0001F3B0 1-kunlik Limit - har urinishdagi ehtimollik (%)",
-        "hint": "Yuqoridagi kunlik joy hali bo'sh bo'lsa, har bir urinishda shu foiz bilan yutuq chiqadi. Masalan: 3",
-        "kind": "text",
-    },
-    "lucky_wheel_chance_view1": {
-        "label": "\U0001F3B0 Bitta bepul ko'rish - har urinishdagi ehtimollik (%)",
-        "hint": "Masalan: 3",
-        "kind": "text",
-    },
-    "lucky_wheel_chance_limit5": {
-        "label": "\U0001F3B0 5-kunlik Limit - har urinishdagi ehtimollik (%)",
-        "hint": "Faqat hafta oxirida ishlaydi. Masalan: 0.5",
-        "kind": "text",
-    },
-    "lucky_wheel_chance_limit30": {
-        "label": "\U0001F3B0 30-kunlik SUPER yutuq - har urinishdagi ehtimollik (%)",
-        "hint": "Juda kam qiymat tavsiya qilinadi. Masalan: 0.1",
-        "kind": "text",
-    },
     "student_group_id": {
         "label": "\U0001F393 Talabalar guruhi - Telegram ID",
         "hint": "Guruhni yarating, botni admin qiling, so'ng guruh ID'sini shu yerga yozing (masalan: -1001234567890). Bo'sh bo'lsa - talabalar uchun e'lonlar guruhga joylanmaydi.",
