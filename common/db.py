@@ -183,6 +183,9 @@ def init_schema() -> None:
     conn.execute("""CREATE TABLE IF NOT EXISTS listing_price_history (
         id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id INTEGER NOT NULL,
         old_narx TEXT, new_narx TEXT, changed_at TEXT)""")
+    # MUHIM: "Ko'rish vaqtini band qilish" funksiyasi (bot va sayt)
+    # soddalashtirish doirasida olib tashlangan - bu jadval endi hech kim
+    # tomonidan yozilmaydi, faqat eski ma'lumot yo'qolmasligi uchun saqlanadi.
     conn.execute("""CREATE TABLE IF NOT EXISTS viewing_requests (
         id INTEGER PRIMARY KEY AUTOINCREMENT, listing_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
         requested_time TEXT, status TEXT DEFAULT 'pending', created_at TEXT)""")
@@ -816,50 +819,6 @@ def mark_listing_expired(listing_id: int) -> None:
     conn.close()
 
 
-# ============================= KO'RISH VAQTINI BRON QILISH (bot va sayt UMUMIY) =============================
-# MUHIM: bu yerdagi funksiyalar faqat SO'ROVNI SAQLAYDI. Kimga ruxsat
-# berish (Limit obunasi yoki bepul ko'rish bor-yo'qligi) - chaqiruvchi kod
-# tomonidan, bu yerga yozishdan OLDIN, xuddi telefon ko'rsatishdagi BILAN
-# AYNAN BIR XIL qoida bilan tekshiriladi (bot/menu.py:reveal_phone_core,
-# web/pages.py'dagi is_web_subscribed tekshiruvi) - shu orqali bu funksiya
-# to'lov devorini (paywall) aylanib o'tish yo'liga aylanib qolmaydi.
-
-def create_viewing_request(listing_id: int, user_id: int, requested_time: str) -> int:
-    conn = db()
-    conn.execute(
-        "INSERT INTO viewing_requests (listing_id, user_id, requested_time, status, created_at) VALUES (?, ?, ?, 'pending', ?)",
-        (listing_id, user_id, requested_time, now_str()),
-    )
-    conn.commit()
-    req_id = conn.execute("SELECT last_insert_rowid() id").fetchone()["id"]
-    conn.close()
-    return req_id
-
-
-def get_viewing_request(request_id: int):
-    conn = db()
-    row = conn.execute("SELECT * FROM viewing_requests WHERE id = ?", (request_id,)).fetchone()
-    conn.close()
-    return dict(row) if row else None
-
-
-def update_viewing_request_status(request_id: int, status: str) -> None:
-    conn = db()
-    conn.execute("UPDATE viewing_requests SET status = ? WHERE id = ?", (status, request_id))
-    conn.commit()
-    conn.close()
-
-
-def count_viewing_requests_today(user_id: int) -> int:
-    today = datetime.now().strftime("%Y-%m-%d")
-    conn = db()
-    n = conn.execute(
-        "SELECT COUNT(*) c FROM viewing_requests WHERE user_id = ? AND substr(created_at,1,10) = ?", (user_id, today)
-    ).fetchone()["c"]
-    conn.close()
-    return n
-
-
 # ============================= "MENING SO'ROVLARIM" (kabinet - foydalanuvchi o'zi yuborgan so'rovlar) =============================
 
 def get_sent_inquiries(user_id: int) -> list:
@@ -868,18 +827,6 @@ def get_sent_inquiries(user_id: int) -> list:
         """SELECT li.*, l.manzil AS listing_manzil FROM listing_inquiries li
            LEFT JOIN listings l ON l.id = li.listing_id
            WHERE li.sender_user_id = ? ORDER BY li.created_at DESC""",
-        (user_id,),
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-
-def get_sent_viewing_requests(user_id: int) -> list:
-    conn = db()
-    rows = conn.execute(
-        """SELECT vr.*, l.manzil AS listing_manzil FROM viewing_requests vr
-           LEFT JOIN listings l ON l.id = vr.listing_id
-           WHERE vr.user_id = ? ORDER BY vr.created_at DESC""",
         (user_id,),
     ).fetchall()
     conn.close()

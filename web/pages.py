@@ -610,26 +610,6 @@ def listing_detail(request: Request, listing_id: int):
         )
         sidebar_note_html = ""
 
-    # Ko'rish vaqtini so'rash - telefon ko'rsatish BILAN AYNAN BIR XIL
-    # to'lov devori (paywall) qoidasi (has_limit) orqali tekshiriladi, shu
-    # orqali bu Limit sotib olish funksiyasini aylanib o'tish yo'liga
-    # aylanib qolmaydi (bot/flow_viewing.py'dagi bilan bir xil g'oya).
-    if has_limit:
-        viewing_cta_html = f"""<button type="button" class="sidebar-cta-secondary" style="margin-bottom:10px;" onclick="document.getElementById('viewingForm').classList.toggle('open')">
-          {icon('calendar', 15)} {t(lang,'viewing_request_btn')}
-        </button>
-        <form id="viewingForm" class="inquiry-form" onsubmit="return submitViewing(event)">
-          <input required name="requested_time" placeholder="{t(lang,'viewing_time_ph')}" maxlength="200">
-          <button type="submit" class="inquiry-submit">{icon("send", 14)} {t(lang,'viewing_send')}</button>
-          <div id="viewingSuccess" class="inquiry-success">{icon('check_circle',15)} {t(lang,'viewing_success')}</div>
-        </form>"""
-    else:
-        viewing_cta_html = (
-            f'<button type="button" class="sidebar-cta-secondary" style="margin-bottom:10px;" '
-            f'onclick="document.getElementById(\'phoneLock\').classList.add(\'open\');">'
-            f'{icon("calendar", 15)} {t(lang,"viewing_request_btn")}</button>'
-        )
-
     paid_badge = f'<span class="badge paid">{icon("bolt", 13)} {t(lang,"badge_top")}</span>' if (l.get("price_charged") or 0) > 0 else ""
     cat = l.get("category")
     cat_badge_detail = ""
@@ -750,7 +730,6 @@ def listing_detail(request: Request, listing_id: int):
       <div class="sidebar-card">
         <div class="sidebar-price">{esc_html(l['narx'])}{f'<span class="sidebar-price-approx">{esc_html(l["narx_approx"])}</span>' if l.get('narx_approx') else ''}</div>
         {phone_cta_html}
-        {viewing_cta_html}
         {sidebar_note_html}
         <div class="sidebar-share">
           <button onclick="shareListing()">{icon("share", 14)} {t(lang,'share_btn')}</button>
@@ -792,29 +771,6 @@ async function submitInquiry(e) {{
     if (res.ok) {{
       form.querySelectorAll('input, textarea, button').forEach(el => el.style.display = 'none');
       document.getElementById('inquirySuccess').style.display = 'flex';
-    }} else {{
-      alert("{t(lang,'inquiry_error')}");
-      btn.disabled = false;
-    }}
-  }} catch (err) {{
-    alert("{t(lang,'inquiry_error')}");
-    btn.disabled = false;
-  }}
-  return false;
-}}
-async function submitViewing(e) {{
-  e.preventDefault();
-  const form = e.target;
-  const btn = form.querySelector('.inquiry-submit');
-  btn.disabled = true;
-  try {{
-    const res = await fetch('/api/kabinet/viewing-request', {{
-      method: 'POST', headers: {{'Content-Type': 'application/json'}},
-      body: JSON.stringify({{listing_id: {l['id']}, requested_time: form.requested_time.value}})
-    }});
-    if (res.ok) {{
-      form.querySelectorAll('input, button').forEach(el => el.style.display = 'none');
-      document.getElementById('viewingSuccess').style.display = 'flex';
     }} else {{
       alert("{t(lang,'inquiry_error')}");
       btn.disabled = false;

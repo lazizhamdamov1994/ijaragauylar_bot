@@ -14,14 +14,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from common.config import ADMIN_IDS, BOT_TOKEN, BOT_USERNAME, CARD_HOLDER, CHANNEL_ID, SESSION_COOKIE, SESSION_MAX_AGE, SITE_URL
 from common.db import (
     LISTING_EDITABLE_FIELDS,
-    count_viewing_requests_today,
-    create_viewing_request,
     db,
     delete_listing_row,
     get_favorite_listings_full,
     get_price_history,
     get_sent_inquiries,
-    get_sent_viewing_requests,
     get_user_notifications,
     get_user_support_requests,
     mark_listing_expired,
@@ -255,8 +252,7 @@ def kabinet_page(request: Request):
     fav_html = f'<div class="kb-card"><div class="kb-card-title">{t(lang,"kb_favorites_title")}</div>{fav_body}</div>'
 
     # Mening so'rovlarim - foydalanuvchi o'zi yuborgan barcha so'rovlar
-    # (e'lon egasiga yozgan xabarlar, ko'rish vaqti so'rovlari) -
-    # bittalashtirilib, sana bo'yicha saralanadi.
+    # (e'lon egasiga yozgan xabarlar) - sana bo'yicha saralanadi.
     sent_requests = []
     for r in get_sent_inquiries(uid):
         replied = r["status"] == "javob_berildi"
@@ -265,18 +261,6 @@ def kabinet_page(request: Request):
             "detail": r.get("message"), "created_at": r.get("created_at"),
             "status_label": t(lang, "kb_request_status_seen") if replied else t(lang, "kb_request_status_new"),
             "status_cls": "st-approved" if replied else "st-pending",
-        })
-    viewing_status_map = {
-        "pending": (t(lang, "kb_request_status_pending"), "st-pending"),
-        "confirmed": (t(lang, "kb_request_status_confirmed"), "st-approved"),
-        "declined": (t(lang, "kb_request_status_declined"), "st-rejected"),
-    }
-    for r in get_sent_viewing_requests(uid):
-        status_label, status_cls = viewing_status_map.get(r["status"], (r["status"], ""))
-        sent_requests.append({
-            "type": t(lang, "kb_request_viewing"), "addr": r.get("listing_manzil"),
-            "detail": r.get("requested_time"), "created_at": r.get("created_at"),
-            "status_label": status_label, "status_cls": status_cls,
         })
     sent_requests.sort(key=lambda x: x["created_at"] or "", reverse=True)
     if sent_requests:
@@ -437,56 +421,6 @@ async def api_kabinet_listing_delete(listing_id: int, request: Request):
         except Exception:
             logger.exception("Kanaldagi postni o'chirishda xatolik (listing_id=%s)", listing_id)
     delete_listing_row(listing_id)
-    return {"ok": True}
-
-
-# ============================= KABINET: KO'RISH VAQTINI SO'RASH (web) =============================
-# MUHIM: bot/flow_viewing.py'dagi `request_viewing_core` bilan bir xil
-# to'lov devori qoidasi - lekin web'da bepul ko'rish darajasi yo'q
-# (web/pages.py'dagi telefon ko'rsatish bilan bir xil - faqat
-# is_web_subscribed tekshiriladi), shu tarzda saytning mavjud xatti-harakati
-# bilan izchil qoladi.
-
-@router.post("/api/kabinet/viewing-request")
-async def api_kabinet_viewing_request(request: Request):
-    tg_user = get_current_tg_user(request)
-    if not tg_user:
-        raise HTTPException(status_code=401, detail="login_required")
-    uid = tg_user["uid"]
-    data = await request.json()
-    requested_time = (data.get("requested_time") or "").strip()[:200]
-    try:
-        listing_id = int(data.get("listing_id"))
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="bad_listing_id")
-    if not requested_time:
-        raise HTTPException(status_code=400, detail="empty_time")
-
-    listing = get_listing(listing_id)
-    if not listing or listing["status"] != "approved" or listing.get("expired"):
-        raise HTTPException(status_code=404, detail="not_found")
-    if int(listing["user_id"]) == int(uid):
-        raise HTTPException(status_code=400, detail="own_listing")
-
-    active, _expire = is_web_subscribed(uid)
-    if not active:
-        raise HTTPException(status_code=403, detail="limit_required")
-    if count_viewing_requests_today(uid) >= 5:
-        raise HTTPException(status_code=429, detail="rate_limited")
-
-    request_id = create_viewing_request(listing_id, uid, requested_time)
-    requester_name = tg_user.get("fn") or (f"@{tg_user['un']}" if tg_user.get("un") else f"ID:{uid}")
-    addr = listing.get("manzil") or ""
-    keyboard = {"inline_keyboard": [[
-        {"text": "✅ Tasdiqlash", "callback_data": f"viewingaccept_{request_id}"},
-        {"text": "❌ Rad etish", "callback_data": f"viewingdecline_{request_id}"},
-    ]]}
-    await notify_telegram(
-        listing["user_id"],
-        f"\U0001F4C5 <b>Ko'rish vaqti so'raldi</b>\n\n\U0001F3E0 E'lon: {esc_html(addr)} (#{listing_id})\n"
-        f"\U0001F464 So'ragan: {esc_html(requester_name)}\n\U0001F553 Taklif qilingan vaqt: {esc_html(requested_time)}",
-        keyboard,
-    )
     return {"ok": True}
 
 

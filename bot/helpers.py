@@ -236,14 +236,6 @@ def phone_reveal_text(listing: dict, expire=None) -> str:
     return text
 
 
-def viewing_request_keyboard(listing_id: int, bot_username: str) -> InlineKeyboardMarkup:
-    """Uy egasi raqami ko'rsatilgan xabar TAGIDA chiqadigan tugma - kanal
-    postining o'zida EMAS (raqamni ko'rgan, ya'ni haqiqatan qiziqqan
-    foydalanuvchigagina taklif qilinadi)."""
-    viewing_link = f"https://t.me/{bot_username}?start=viewing_{listing_id}"
-    return InlineKeyboardMarkup([[InlineKeyboardButton("\U0001F5D3 Ko'rish vaqtini band qilish", url=viewing_link)]])
-
-
 def channel_keyboard(listing_id: int, bot_username: str, latitude: float = None, longitude: float = None, show_phone_button: bool = True) -> InlineKeyboardMarkup:
     call_link = f"https://t.me/{bot_username}?start=phone_{listing_id}"
     post_link = f"https://t.me/{bot_username}?start=elon"

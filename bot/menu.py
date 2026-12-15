@@ -61,18 +61,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await reveal_phone(update, context, payload)
         return
 
-    if payload and payload.startswith("viewing_"):
-        # Odatiy holatda bu chuqur-havola viewing_conv'ning O'Z kirish nuqtasi
-        # orqali ushlanadi (u shu generik start()dan OLDIN ro'yxatdan
-        # o'tkazilgan) - bu yerga faqat "qaytgan foydalanuvchi" noyob holatida
-        # tushadi, xuddi elon/buysub kabi.
-        await update.message.reply_text(
-            "\U0001F5D3 Ko'rish vaqtini band qilish uchun, iltimos, \"Uy egasi raqami\" tugmasini qayta bosib, "
-            "chiqqan xabar tagidagi tugmani bosing.",
-            reply_markup=main_menu_keyboard(user.id),
-        )
-        return
-
     if payload and payload.startswith("complain_"):
         try:
             listing_id = int(payload.split("_", 1)[1])
@@ -224,12 +212,9 @@ async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, li
                 except Exception:
                     logger.exception("Adminga (%s) shubhali faollik xabarini yuborib bo'lmadi", admin_id)
 
-    # "Ko'rish vaqtini band qilish" tugmasi ENDI kanal postida emas, balki
-    # aynan shu yerda - raqamni ko'rgan (haqiqatan qiziqqan) foydalanuvchiga
-    # taklif qilinadi.
     await context.bot.send_message(
         user_id, phone_reveal_text(listing) + free_note, parse_mode=ParseMode.HTML,
-        reply_markup=viewing_request_keyboard(listing_id, context.bot.username), disable_web_page_preview=True,
+        disable_web_page_preview=True,
     )
 
 
