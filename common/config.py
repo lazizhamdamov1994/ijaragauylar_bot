@@ -76,7 +76,6 @@ DEFAULT_SETTINGS = {
     "ai_auto_approve_paid_listings": "0",
     "ai_scam_extra_guidance": "",
     "ai_receipt_extra_guidance": "",
-    "ai_market_digest_enabled": "1",
     "listing_boost_offer_enabled": "1",
     "fraud_auto_throttle_daily_reveals": "20",
     "instagram_auto_post_enabled": "0",

@@ -225,11 +225,6 @@ SETTINGS_FIELDS = {
         "hint": "Talabalar guruhidagi bitta e'lon shuncha XIL foydalanuvchidan «✅ Ishonchli» ovoz olsa, e'lon EGASI doimiy «ishonchli e'lon beruvchi» ro'yxatiga qo'shiladi (admin panelda ko'rinadi). Masalan: 5",
         "kind": "int",
     },
-    "ai_market_digest_enabled": {
-        "label": "\U0001F4F0 Kunlik AI bozor tahlili posti",
-        "hint": "Yoqilsa, har kuni kechqurun AI bozor tahlili loyihasini tayyorlab, tasdiqlash uchun adminlarga yuboradi (avtomatik e'lon qilinmaydi).",
-        "kind": "bool",
-    },
     "listing_boost_offer_enabled": {
         "label": "\U0001F680 «TOP'ga ko'tarish» taklifi",
         "hint": "Yoqilsa, bepul joylangan har bir e'lon egasiga kanalga joylangandan keyin uni pullik TOP aylanishiga ko'tarish taklifi yuboriladi (narxi «E'lon narxi» sozlamasi bilan bir xil).",

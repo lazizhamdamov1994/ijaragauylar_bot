@@ -906,12 +906,11 @@ document.addEventListener('keydown', (e) => {{
 
 # ============================= SEO: SITEMAP VA ROBOTS =============================
 
-# ============================= BOZOR YANGILIKLARI (AI kunlik digest) =============================
+# ============================= BOZOR YANGILIKLARI (tarixiy arxiv) =============================
 #
-# bot/jobs.py'dagi job_generate_market_digest har kuni loyiha tayyorlaydi,
-# admin bot/flow_digest.py'dagi tugma orqali tasdiqlagach, market_digests
-# jadvalida status='posted' bo'ladi - shu sahifa FAQAT shularni ko'rsatadi
-# (loyihalar/bekor qilinganlar hech qachon ommaga chiqmaydi).
+# MUHIM: yangi dayjest generatsiyasi O'CHIRILGAN (soddalashtirish) -
+# bu sahifa FAQAT ilgari e'lon qilingan (status='posted') yozuvlarni
+# ko'rsatib qoladi, yangisi endi hech qachon qo'shilmaydi.
 
 @router.get("/bozor-yangiliklari", response_class=HTMLResponse)
 def market_digest_page(request: Request):

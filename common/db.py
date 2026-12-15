@@ -633,35 +633,6 @@ def boost_listing_to_top(listing_id: int, price: int) -> None:
     conn.close()
 
 
-def save_market_digest(content: str) -> int:
-    conn = db()
-    conn.execute(
-        "INSERT INTO market_digests (content, status, created_at) VALUES (?, 'draft', ?)",
-        (content, now_str()),
-    )
-    digest_id = conn.execute("SELECT last_insert_rowid() id").fetchone()["id"]
-    conn.commit()
-    conn.close()
-    return digest_id
-
-
-def get_market_digest(digest_id: int):
-    conn = db()
-    row = conn.execute("SELECT * FROM market_digests WHERE id = ?", (digest_id,)).fetchone()
-    conn.close()
-    return dict(row) if row else None
-
-
-def update_market_digest_status(digest_id: int, status: str, posted_at: str = None) -> None:
-    conn = db()
-    if posted_at:
-        conn.execute("UPDATE market_digests SET status = ?, posted_at = ? WHERE id = ?", (status, posted_at, digest_id))
-    else:
-        conn.execute("UPDATE market_digests SET status = ? WHERE id = ?", (status, digest_id))
-    conn.commit()
-    conn.close()
-
-
 def list_posted_market_digests(limit: int = 20) -> list:
     conn = db()
     rows = conn.execute(

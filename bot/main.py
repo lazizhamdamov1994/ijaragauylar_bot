@@ -60,7 +60,6 @@ from bot.flow_complaint import *  # noqa: F401,F403
 from bot.flow_edit import *  # noqa: F401,F403
 from bot.flow_viewing import *  # noqa: F401,F403
 from bot.jobs import *  # noqa: F401,F403
-from bot.flow_digest import *  # noqa: F401,F403
 from bot.flow_boost import *  # noqa: F401,F403
 from bot.flow_testimonial import *  # noqa: F401,F403
 from bot.flow_student_group import *  # noqa: F401,F403
@@ -358,8 +357,6 @@ def main():
     app.add_handler(CallbackQueryHandler(testimonial_approve_post_router, pattern=r"^fbapprovepost_\d+$"))
     app.add_handler(CallbackQueryHandler(testimonial_approve_router, pattern=r"^fbapprove_\d+$"))
     app.add_handler(CallbackQueryHandler(testimonial_reject_router, pattern=r"^fbreject_\d+$"))
-    app.add_handler(CallbackQueryHandler(digest_approve_router, pattern=r"^digest_approve_\d+$"))
-    app.add_handler(CallbackQueryHandler(digest_reject_router, pattern=r"^digest_reject_\d+$"))
     app.add_handler(CallbackQueryHandler(subpage_router, pattern=r"^subpage_\d+$"))
     app.add_handler(CallbackQueryHandler(usercard_router, pattern=r"^usercard_\d+$"))
     app.add_handler(CallbackQueryHandler(cardcancel_router, pattern=r"^cardcancel_\d+$"))
@@ -434,8 +431,6 @@ def main():
         app.job_queue.run_repeating(job_promote_student_group, interval=1800, first=120)
         app.job_queue.run_daily(job_weekly_top_location, time=dtime(hour=9, minute=0, tzinfo=TASHKENT_TZ), days=(0,))
         app.job_queue.run_daily(job_empty_region_alert, time=dtime(hour=11, minute=0, tzinfo=TASHKENT_TZ))
-        app.job_queue.run_daily(job_market_snapshot, time=dtime(hour=23, minute=0, tzinfo=TASHKENT_TZ))
-        app.job_queue.run_daily(job_generate_market_digest, time=dtime(hour=23, minute=15, tzinfo=TASHKENT_TZ))
     else:
         logger.warning("JobQueue mavjud emas \u2014 eslatma va oylik hisobot ishlamaydi. O'rnating: pip install \"python-telegram-bot[job-queue]\"")
 
