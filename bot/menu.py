@@ -1,6 +1,6 @@
 """
-Asosiy menyu, /start, "Yordam" (mavzu bo'yicha), va "Raqamni tekshirish"
-(faqat admin uchun) funksiyalari.
+Asosiy menyu, /start, va "Raqamni tekshirish" (faqat admin uchun)
+funksiyalari.
 """
 import asyncio
 import difflib
@@ -307,9 +307,6 @@ async def text_menu_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 reply_markup=InlineKeyboardMarkup(kb_rows),
             )
 
-    elif text == BTN_HELP:
-        await show_help_menu(update, context)
-
     elif text == BTN_LOCATION_ALERT:
         await show_location_alert_screen(update, context)
     elif text == BTN_MY_LOCATIONS:
@@ -371,80 +368,6 @@ async def statsperiod_router(update: Update, context: ContextTypes.DEFAULT_TYPE)
     except BadRequest as e:
         if "not modified" not in str(e).lower():
             raise
-
-
-# ============================= YORDAM (tugmali, mavzu bo'yicha) =============================
-
-HELP_TOPIC_LABELS = {
-    "elon": "\U0001F4DD E'lon qanday beriladi?",
-    "limit": "\U0001F513 Limit qanday ishlaydi?",
-    "mening": "\U0001F4CB Mening e'lonlarim nima?",
-    "hudud": "\U0001F514 Hudud bo'yicha xabar nima?",
-}
-
-
-def get_help_topic_text(topic: str) -> str:
-    if topic == "elon":
-        price = listing_price()
-        return (
-            "\U0001F4DD <b>E'lon qanday beriladi?</b>\n\n"
-            "1. \u00abE'lon berish\u00bb tugmasini bosing\n"
-            "2. \U0001F193 Bepul yoki \U0001F4B0 Pullik turini tanlaysiz:\n"
-            "   \u2022 Bepul \u2014 kanalga bir marta joylanadi\n"
-            f"   \u2022 Pullik ({price:,} so'm) \u2014 \u00abtopshirildi\u00bb deb belgilamaguningizcha, "
-            "har 3 soatda avtomatik qayta joylanadi\n"
-            "3. Savollarga (manzil, narx va h.k.) javob berasiz\n"
-            "4. 1\u201310 ta rasm yuklaysiz\n"
-            "5. Pullik tanlagan bo'lsangiz \u2014 to'lov qilib, chek yuborasiz\n"
-            "6. Admin tekshirib tasdiqlaydi, e'lon kanalga chiqadi\n\n"
-            "<i>Kuniga bir foydalanuvchi bir necha marta e'lon berishi mumkin.</i>"
-        )
-    if topic == "limit":
-        return (
-            "\U0001F513 <b>Limit qanday ishlaydi?</b>\n\n"
-            "Har bir yangi foydalanuvchiga bir nechta uy egasi raqamini <b>bepul</b> ko'rish imkoni beriladi.\n\n"
-            f"Bepul ko'rishlar tugagach, <b>{subscription_price():,} so'm / {subscription_days()} kun</b> evaziga "
-            f"limit sotib olib, shu muddat davomida kanaldagi <b>barcha</b> uy egalari bilan cheklovsiz bog'lana olasiz."
-        )
-    if topic == "mening":
-        return (
-            "\U0001F4CB <b>Mening e'lonlarim nima?</b>\n\n"
-            "Bu yerda o'zingiz bergan barcha e'lonlaringizning holatini (kutilmoqda / tasdiqlangan / rad etilgan) ko'rasiz.\n\n"
-            "Agar uyingiz allaqachon ijaraga berilgan bo'lsa, shu yerdan \u00abtopshirildi\u00bb deb belgilab, "
-            "kanaldan olib tashlashingiz mumkin."
-        )
-    if topic == "hudud":
-        return (
-            "\U0001F514 <b>Hudud bo'yicha xabar nima?</b>\n\n"
-            "Sizga kerakli hududni (masalan: Yunusobod) saqlab qo'ysangiz, aynan shu hududdan yangi e'lon "
-            "chiqqanda botimiz sizga <b>darhol</b> xabar beradi \u2014 kanalni doim kuzatib turishning hojati yo'q."
-        )
-    return ""
-
-
-async def show_help_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"help_{k}")] for k, label in HELP_TOPIC_LABELS.items()])
-    await update.message.reply_text("\u2753 <b>Yordam</b>\n\nQaysi mavzu bo'yicha yordam kerak?", parse_mode=ParseMode.HTML, reply_markup=keyboard)
-
-
-async def help_topic_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    topic = query.data.split("_", 1)[1]
-    text = get_help_topic_text(topic)
-    if not text:
-        return
-    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("\u2b05\ufe0f Orqaga", callback_data="help_back")]])
-    await query.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
-
-
-async def help_back_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    query = update.callback_query
-    await query.answer()
-    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"help_{k}")] for k, label in HELP_TOPIC_LABELS.items()])
-    await query.edit_message_text("\u2753 <b>Yordam</b>\n\nQaysi mavzu bo'yicha yordam kerak?", parse_mode=ParseMode.HTML, reply_markup=keyboard)
-
-
 
 
 

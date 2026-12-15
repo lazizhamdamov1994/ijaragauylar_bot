@@ -286,7 +286,7 @@ def main_menu_keyboard(user_id: int) -> ReplyKeyboardMarkup:
     dashboard_https_ready = DASHBOARD_URL.startswith("https://")
     if dashboard_https_ready:
         rows.append([KeyboardButton(BTN_PUBLIC_MAP, web_app=WebAppInfo(url=f"{DASHBOARD_URL}/xarita"))])
-    rows += [[BTN_LISTINGS, BTN_SUBSCRIPTION], [BTN_HELP], [BTN_LOCATION_ALERT, BTN_MY_LOCATIONS], [BTN_FEEDBACK]]
+    rows += [[BTN_LISTINGS, BTN_SUBSCRIPTION], [BTN_LOCATION_ALERT, BTN_MY_LOCATIONS], [BTN_FEEDBACK]]
     if is_admin(user_id):
         rows.append([BTN_STATS, BTN_SUBSCRIBERS])
         rows.append([BTN_CHECK_PHONE])

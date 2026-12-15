@@ -347,7 +347,7 @@ def main():
     register_conv("edit_field_conv", edit_field_conv)
     app.add_handler(boost_conv)
     app.add_handler(MessageHandler(
-        filters.Regex(f"^({re.escape(BTN_LISTINGS)}|{re.escape(BTN_HELP)}|{re.escape(BTN_LOCATION_ALERT)}|{re.escape(BTN_MY_LOCATIONS)}|{re.escape(BTN_CHANNEL)}|{re.escape(BTN_STATS)}|{re.escape(BTN_SUBSCRIBERS)}|{re.escape(BTN_SETTINGS)}|{re.escape(BTN_PENDING)}|{re.escape(BTN_BLOCKED)}|{re.escape(BTN_MODERATORS)}|{re.escape(BTN_FLAGGED)}|{re.escape(BTN_LISTINGS_MAP)}|{re.escape(BTN_ADMIN_PANEL)}|{re.escape(BTN_DISTRICT_ALIASES)})$"),
+        filters.Regex(f"^({re.escape(BTN_LISTINGS)}|{re.escape(BTN_LOCATION_ALERT)}|{re.escape(BTN_MY_LOCATIONS)}|{re.escape(BTN_CHANNEL)}|{re.escape(BTN_STATS)}|{re.escape(BTN_SUBSCRIBERS)}|{re.escape(BTN_SETTINGS)}|{re.escape(BTN_PENDING)}|{re.escape(BTN_BLOCKED)}|{re.escape(BTN_MODERATORS)}|{re.escape(BTN_FLAGGED)}|{re.escape(BTN_LISTINGS_MAP)}|{re.escape(BTN_ADMIN_PANEL)}|{re.escape(BTN_DISTRICT_ALIASES)})$"),
         text_menu_router,
     ))
     app.add_handler(CallbackQueryHandler(admin_approve, pattern=r"^admin_approve_(listing|sub)_\d+$"))
@@ -393,8 +393,6 @@ def main():
     app.add_handler(CallbackQueryHandler(viewingaccept_router, pattern=r"^viewingaccept_\d+$"))
     app.add_handler(CallbackQueryHandler(viewingdecline_router, pattern=r"^viewingdecline_\d+$"))
     app.add_handler(CallbackQueryHandler(delloc_router, pattern=r"^delloc_\d+$"))
-    app.add_handler(CallbackQueryHandler(help_topic_router, pattern=r"^help_(elon|limit|check|mening|hudud)$"))
-    app.add_handler(CallbackQueryHandler(help_back_router, pattern="^help_back$"))
     app.add_handler(CallbackQueryHandler(blockcard_router, pattern=r"^blockcard_\d+_\d+$"))
     # Talabalar guruhi: bot biror guruhda ADMIN etilgan zahoti ruxsatlarni
     # o'rnatadi, keyin esa har bir guruh xabarini nazorat qiladi
