@@ -30,10 +30,7 @@ logger = logging.getLogger(__name__)
 AI_MODEL = "claude-haiku-4-5"
 # Har bir model uchun narx (1 mln token uchun, USD: kirish, chiqish) -
 # taxminiy xarajatni hisoblash uchun. Ko'pchilik funksiya arzon Haiku
-# modelidan foydalanadi (yuqori hajm); faqat sifat muhim bo'lgan, kam
-# chaqiriladigan funksiyalar (masalan kunlik AI hisobot) kuchliroq
-# Opus 5'dan foydalanadi.
-OPS_REPORT_MODEL = "claude-opus-5"
+# modelidan foydalanadi (yuqori hajm).
 # O'rtacha hajmdagi, sifat muhim bo'lgan funksiyalar (bozor tahlili,
 # uy baholash) uchun - Opus'dan arzonroq, Haiku'dan ancha kuchliroq.
 MARKET_ANALYSIS_MODEL = "claude-sonnet-5"
@@ -179,8 +176,7 @@ def ai_screen_for_scam(raw_text: str):
 
     MUHIM (o'z-o'zini tuzatish sikli): admin "ai_scam_extra_guidance"
     sozlamasiga real xato tahlili asosidagi qo'shimcha ko'rsatma yozib
-    qo'ysa (masalan haftalik ai_review_own_accuracy() tavsiyasidan
-    ko'chirib), u shu yerda tizim ko'rsatmasiga QO'SHILADI - kod
+    qo'ysa, u shu yerda tizim ko'rsatmasiga QO'SHILADI - kod
     o'zgartirmasdan, qayta deploy qilmasdan, darhol kuchga kiradi."""
     if not ai_features_enabled() or not (raw_text or "").strip():
         return None
@@ -270,104 +266,6 @@ def ai_check_receipt(image_bytes: bytes, media_type: str, expected_amount: int, 
     except Exception:
         logger.exception("ai_check_receipt xatolik")
         _log_usage("check_receipt", ok=False)
-        return None
-
-
-# ============================= 4: KUNLIK AI BOSHQARUV HISOBOTI =============================
-
-_OPS_REPORT_SYSTEM = (
-    "Siz \"Ijaraga Uylar\" (ijaragauylar.uz) platformasining AI boshqaruv yordamchisisiz. "
-    "Platforma egasi davlat ishida band, kuniga bir marta sizning qisqa hisobotingizni o'qiydi - "
-    "boshqa hech narsani faol kuzatib turmaydi. Sizga bugungi/joriy raqamlar beriladi.\n\n"
-    "QOIDALAR:\n"
-    "- FAQAT berilgan raqamlar asosida yozing - hech qanday raqam yoki faktni o'zingizdan "
-    "o'ylab topmang yoki taxmin qilmang.\n"
-    "- Qisqa, aniq, o'zbek tilida yozing (4-6 gap, executive-brief uslubida) - uzun tahlil emas.\n"
-    "- Avval eng muhim natijani ayting (o'sish/pasayish, daromad), keyin agar raqamlarda real "
-    "muammo ko'rinsa (masalan ko'p rad etilgan e'lon, AI ko'p firibgarlik topgan, o'sish sust) - "
-    "shuni ochiq ayting.\n"
-    "- Oxirida 1-2 ta ANIQ, amalga oshirish mumkin bo'lgan tavsiya bering (masalan qaysi sozlamani "
-    "o'zgartirish, qayerga e'tibor qaratish) - umumiy \"yaxshiroq ishlang\" kabi bo'sh gap emas.\n"
-    "- Hech qanday Markdown belgisidan foydalanmang (**, __, #, [matn](havola)) - javobingiz "
-    "Telegram'da oddiy matn sifatida yuboriladi."
-)
-
-
-def ai_generate_ops_report(stats_text: str) -> str:
-    """Kunlik/haftalik raqamlardan (oldindan tayyorlangan, o'qilishi oson matn
-    blok - bot/jobs.py'dagi collect_ops_report_stats() yasaydi) qisqa AI
-    tahlili + tavsiyalar yozadi. None = AI fikr bera olmadi (o'chirilgan/
-    xatolik) - bu holatda chaqiruvchi (job_ai_daily_report) raqamlarning
-    o'zini, sharhsiz, standart shablon bilan yuborishga o'tadi - egasi
-    hech qachon hisobotsiz qolmaydi."""
-    if not ai_features_enabled() or not (stats_text or "").strip():
-        return None
-    client = _get_client()
-    if not client:
-        return None
-    try:
-        response = client.messages.create(
-            model=OPS_REPORT_MODEL, max_tokens=1500,
-            output_config={"effort": "low"},
-            system=_OPS_REPORT_SYSTEM,
-            messages=[{"role": "user", "content": stats_text}],
-        )
-        _log_usage("ops_report", response.usage, ok=True, model=OPS_REPORT_MODEL)
-        text = next((b.text for b in response.content if b.type == "text"), "")
-        text = strip_markdown(text).strip()
-        return text or None
-    except Exception:
-        logger.exception("ai_generate_ops_report xatolik")
-        _log_usage("ops_report", ok=False, model=OPS_REPORT_MODEL)
-        return None
-
-
-# ============================= 5: AI O'Z ANIQLIGINI TAHLIL QILISHI =============================
-
-_ACCURACY_REVIEW_SYSTEM = (
-    "Siz \"Ijaraga Uylar\" platformasidagi firibgarlik-skrining AI'sining ISHINI tahlil qiluvchi "
-    "yordamchisiz. Sizga so'nggi hafta davomida: necha marta shubhali deb belgilaganingiz, "
-    "shulardan nechtasini moderator baribir tasdiqlagani (ehtimol yolg'on signal berdingiz) va "
-    "necha marta belgilamagan e'longa keyin foydalanuvchilar shikoyat qilgani (ehtimol "
-    "o'tkazib yubordingiz) beriladi.\n\n"
-    "QOIDALAR:\n"
-    "- FAQAT berilgan raqamlar asosida yozing - aniq naqsh yoki misol ko'rsatilmagan bo'lsa, "
-    "hech qanday aniq \"nima sababdan xato bo'lgani\"ni o'ylab topmang.\n"
-    "- Agar raqamlar juda kichik bo'lsa (masalan 0-1 ta holat) - xulosa chiqarish uchun hali "
-    "yetarli ma'lumot yo'qligini ayting, o'ylab tavsiya bermang.\n"
-    "- Agar real muammo ko'rinsa (masalan yolg'on signal ko'p) - kelajakda skrining "
-    "ko'rsatmasiga QO'SHIB YOZISH mumkin bo'lgan, 1-2 gaplik, ANIQ va AMALIY qo'shimcha "
-    "ko'rsatma taklif qiling (masalan \"past narx yolg'iz o'zi shubhali belgi bo'lmasin\").\n"
-    "- Qisqa yozing (3-4 gap), Markdown ishlatmang."
-)
-
-
-def ai_review_own_accuracy(accuracy_text: str) -> str:
-    """AI'ning o'zi - haftalik aniqlik raqamlariga qarab - o'z skrining
-    ko'rsatmasiga qo'shimcha taklif beradi. Bu ADMIN'GA yuboriladigan
-    TAVSIYA, hech qachon avtomatik qo'llanmaydi - admin xohlasa,
-    tavsiyani "ai_scam_extra_guidance" sozlamasiga o'zi ko'chirib
-    qo'yadi (shundan keyin ai_screen_for_scam() uni darhol o'qiy
-    boshlaydi). None = AI fikr bera olmadi."""
-    if not ai_features_enabled() or not (accuracy_text or "").strip():
-        return None
-    client = _get_client()
-    if not client:
-        return None
-    try:
-        response = client.messages.create(
-            model=MARKET_ANALYSIS_MODEL, max_tokens=800,
-            output_config={"effort": "low"},
-            system=_ACCURACY_REVIEW_SYSTEM,
-            messages=[{"role": "user", "content": accuracy_text}],
-        )
-        _log_usage("accuracy_review", response.usage, ok=True, model=MARKET_ANALYSIS_MODEL)
-        text = next((b.text for b in response.content if b.type == "text"), "")
-        text = strip_markdown(text).strip()
-        return text or None
-    except Exception:
-        logger.exception("ai_review_own_accuracy xatolik")
-        _log_usage("accuracy_review", ok=False, model=MARKET_ANALYSIS_MODEL)
         return None
 
 

@@ -74,7 +74,6 @@ DEFAULT_SETTINGS = {
     "ai_features_enabled": "0",
     "ai_auto_approve_free_listings": "0",
     "ai_auto_approve_paid_listings": "0",
-    "ai_ops_report_enabled": "1",
     "ai_scam_extra_guidance": "",
     "ai_receipt_extra_guidance": "",
     "ai_market_digest_enabled": "1",

@@ -165,11 +165,6 @@ SETTINGS_FIELDS = {
         "hint": "Yoqilsa, pullik e'lon uchun yuborilgan chek AI tomonidan summaga mos deb topilsa va boshqa foydalanuvchida ishlatilmagan bo'lsa - admin kutmasdan darhol kanalga joylanadi.",
         "kind": "bool",
     },
-    "ai_ops_report_enabled": {
-        "label": "\U0001F4C8 Kunlik AI boshqaruv hisoboti",
-        "hint": "Yoqilsa, har kuni kechqurun AI tahlili + tavsiyalar bilan qisqa hisobot adminlarga yuboriladi.",
-        "kind": "bool",
-    },
     "ai_scam_extra_guidance": {
         "label": "\U0001F9E0 AI firibgarlik skriningiga qo'shimcha ko'rsatma",
         "hint": "Haftalik \"AI aniqlik tahlili\" xabarida AI o'zi tavsiya bergan qo'shimcha ko'rsatmani shu yerga ko'chiring - darhol kuchga kiradi. Bo'sh qoldirish mumkin.",
