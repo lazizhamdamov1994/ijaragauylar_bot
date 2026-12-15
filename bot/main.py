@@ -60,7 +60,6 @@ from bot.flow_complaint import *  # noqa: F401,F403
 from bot.flow_edit import *  # noqa: F401,F403
 from bot.jobs import *  # noqa: F401,F403
 from bot.flow_boost import *  # noqa: F401,F403
-from bot.flow_testimonial import *  # noqa: F401,F403
 from bot.flow_student_group import *  # noqa: F401,F403
 
 logger = logging.getLogger(__name__)
@@ -181,19 +180,6 @@ def main():
         persistent=False,
     )
 
-    feedback_conv = ConversationHandler(
-        entry_points=[MessageHandler(filters.Regex(f"^{re.escape(BTN_FEEDBACK)}$"), feedback_entry)],
-        states={
-            FEEDBACK_TEXT: [
-                CallbackQueryHandler(feedback_cancel, pattern="^nav_cancel$"),
-                MessageHandler((filters.TEXT | filters.PHOTO) & ~filters.COMMAND, feedback_received),
-            ],
-        },
-        fallbacks=[CallbackQueryHandler(feedback_cancel, pattern="^nav_cancel$")],
-        name="feedback_conv",
-        persistent=False,
-    )
-
     admin_reject_conv = ConversationHandler(
         entry_points=[CallbackQueryHandler(admin_reject_start, pattern=r"^admin_reject_(listing|sub)_\d+$")],
         states={ADMIN_REASON: [MessageHandler(filters.TEXT & ~filters.COMMAND, admin_reject_reason), MessageHandler(~filters.TEXT & ~filters.COMMAND, make_reminder(ADMIN_REASON))]},
@@ -305,8 +291,6 @@ def main():
     register_conv("sub_conv", sub_conv)
     app.add_handler(check_phone_conv)
     register_conv("check_phone_conv", check_phone_conv)
-    app.add_handler(feedback_conv)
-    register_conv("feedback_conv", feedback_conv)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("fixbuttons", fixbuttons_command))
     app.add_handler(CommandHandler("setcategory", setcategory_command))
@@ -332,9 +316,6 @@ def main():
     app.add_handler(CallbackQueryHandler(admin_approve, pattern=r"^admin_approve_(listing|sub)_\d+$"))
     app.add_handler(CallbackQueryHandler(boostpay_approve_router, pattern=r"^boostpay_approve_\d+$"))
     app.add_handler(CallbackQueryHandler(boostpay_reject_router, pattern=r"^boostpay_reject_\d+$"))
-    app.add_handler(CallbackQueryHandler(testimonial_approve_post_router, pattern=r"^fbapprovepost_\d+$"))
-    app.add_handler(CallbackQueryHandler(testimonial_approve_router, pattern=r"^fbapprove_\d+$"))
-    app.add_handler(CallbackQueryHandler(testimonial_reject_router, pattern=r"^fbreject_\d+$"))
     app.add_handler(CallbackQueryHandler(subpage_router, pattern=r"^subpage_\d+$"))
     app.add_handler(CallbackQueryHandler(usercard_router, pattern=r"^usercard_\d+$"))
     app.add_handler(CallbackQueryHandler(cardcancel_router, pattern=r"^cardcancel_\d+$"))

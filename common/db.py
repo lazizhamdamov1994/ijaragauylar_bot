@@ -246,8 +246,9 @@ def init_schema() -> None:
         id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, full_name TEXT, username TEXT,
         spin_date TEXT NOT NULL, prize_days INTEGER NOT NULL DEFAULT 0,
         prize_type TEXT NOT NULL DEFAULT 'none', created_at TEXT)""")
-    # Mijozlar fikri (testimonial) - foydalanuvchi yuborgan fikr, admin
-    # tasdiqlasa kanalga post sifatida joylash imkoni bilan.
+    # MUHIM: Mijozlar fikri (testimonial) funksiyasi soddalashtirish
+    # doirasida olib tashlangan - bu jadval endi hech kim tomonidan
+    # yozilmaydi, faqat eski ma'lumot yo'qolmasligi uchun saqlanadi.
     conn.execute("""CREATE TABLE IF NOT EXISTS testimonials (
         id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, full_name TEXT, username TEXT,
         text TEXT, photo_file_id TEXT, status TEXT NOT NULL DEFAULT 'pending',
@@ -491,43 +492,6 @@ def reorder_banners(ordered_ids: list) -> None:
         "UPDATE banners SET sort_order = ? WHERE id = ?",
         [(i, banner_id) for i, banner_id in enumerate(ordered_ids)],
     )
-    conn.commit()
-    conn.close()
-
-
-def save_testimonial(user_id: int, full_name: str, username: str, text: str, photo_file_id: str = None) -> int:
-    conn = db()
-    cur = conn.execute(
-        "INSERT INTO testimonials (user_id, full_name, username, text, photo_file_id, status, created_at) "
-        "VALUES (?, ?, ?, ?, ?, 'pending', ?)",
-        (user_id, full_name, username, text, photo_file_id, now_str()),
-    )
-    conn.commit()
-    testimonial_id = cur.lastrowid
-    conn.close()
-    return testimonial_id
-
-
-def get_testimonial(testimonial_id: int):
-    conn = db()
-    row = conn.execute("SELECT * FROM testimonials WHERE id = ?", (testimonial_id,)).fetchone()
-    conn.close()
-    return dict(row) if row else None
-
-
-def update_testimonial_status(testimonial_id: int, status: str) -> None:
-    conn = db()
-    conn.execute(
-        "UPDATE testimonials SET status = ?, reviewed_at = ? WHERE id = ?",
-        (status, now_str(), testimonial_id),
-    )
-    conn.commit()
-    conn.close()
-
-
-def set_testimonial_channel_post(testimonial_id: int, message_id: int) -> None:
-    conn = db()
-    conn.execute("UPDATE testimonials SET channel_message_id = ? WHERE id = ?", (message_id, testimonial_id))
     conn.commit()
     conn.close()
 

@@ -68,9 +68,8 @@ logger = logging.getLogger(__name__)
     DISTALIAS_ADD_WAIT,
     BOOST_RECEIPT_WAIT,
     QUICK_SLIDESHOW_CONFIRM,
-    FEEDBACK_TEXT,
     GROUP_SUB_WAIT_RECEIPT,
-) = range(41)
+) = range(40)
 
 BTN_ELON = "\U0001F4DD E'lon berish"
 BTN_LISTINGS = "\U0001F4CB Mening e'lonlarim"
