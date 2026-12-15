@@ -82,7 +82,7 @@ def free_views_count() -> int:
     return int(get_setting("free_views_count"))
 
 
-def upsert_user(user_id: int, username, full_name, phone=None, referred_by=None) -> bool:
+def upsert_user(user_id: int, username, full_name, phone=None) -> bool:
     """Foydalanuvchini yaratadi/yangilaydi. True qaytarsa - bu ENDI YARATILGAN
     (haqiqatan YANGI) foydalanuvchi degani."""
     conn = db()
@@ -90,8 +90,8 @@ def upsert_user(user_id: int, username, full_name, phone=None, referred_by=None)
     is_new = row is None
     if row is None:
         conn.execute(
-            "INSERT INTO users (user_id, username, full_name, phone, referred_by, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (user_id, username, full_name, phone, referred_by, now_str()),
+            "INSERT INTO users (user_id, username, full_name, phone, created_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, username, full_name, phone, now_str()),
         )
     else:
         conn.execute(
