@@ -553,8 +553,23 @@ def webapp_chrome_html() -> str:
     (Telegram.WebApp.close()), (2) sarlavha/fon ranglarini sayt brendiga
     moslaydi, (3) <html> tegiga "in-tg-webapp" klassini qo'shadi - shu
     orqali CSS (static/site.css) to'liq sayt nav/footer'ini yashiradi,
-    chunki ular kichik Mini App oynasida keraksiz va joy band qiladi."""
-    return """<script src="https://telegram.org/js/telegram-web-app.js"></script>
+    chunki ular kichik Mini App oynasida keraksiz va joy band qiladi.
+
+    MUHIM: yopish tugmasining CSS'i O'ZI BILAN BIRGA (<style>) keladi - bu
+    sahifa /static/site.css'ni umuman yuklamaydigan joyларда ham (masalan
+    web/admin_page.py - o'zining ALOHIDA, ichki CSS'i bor) tugma to'g'ri
+    ko'rinishi uchun ataylab shunday qilingan."""
+    return """<style>
+  .tg-close-btn {
+    display: none; position: fixed; top: 12px; right: 12px; z-index: 9999;
+    width: 36px; height: 36px; border-radius: 50%; background: rgba(16,24,38,.55);
+    color: #fff; align-items: center; justify-content: center; font-size: 16px;
+    line-height: 1; cursor: pointer; backdrop-filter: blur(6px);
+    box-shadow: 0 2px 10px rgba(16,24,38,.25);
+  }
+  .tg-close-btn.show { display: flex; }
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <div id="tgCloseBtn" class="tg-close-btn" onclick="Telegram.WebApp.close()">✕</div>
 <script>
 (function() {
