@@ -85,6 +85,30 @@ def count_paywall_hits_in_period(date_from: str, date_to_exclusive: str) -> int:
     return n
 
 
+def list_paywall_leads(limit: int = 200) -> list:
+    """"Uy egasi raqami"ni ko'rishga urinib (paywall_hits), lekin hech qachon
+    bitta ham Limit sotib OLMAGAN (subscriptions'da 'approved' holati yo'q)
+    foydalanuvchilar ro'yxati - bular sotuvni ko'tarish uchun admin qo'lda
+    murojaat qilishi mumkin bo'lgan "qaynoq" mijozlar (qiziqish bildirgan,
+    lekin hali to'lamagan)."""
+    conn = db()
+    rows = conn.execute(
+        """SELECT ph.user_id AS user_id, u.username AS username, u.full_name AS full_name,
+                  COUNT(*) AS hit_count, MIN(ph.hit_at) AS first_hit_at, MAX(ph.hit_at) AS last_hit_at
+           FROM paywall_hits ph
+           LEFT JOIN users u ON u.user_id = ph.user_id
+           WHERE NOT EXISTS (
+               SELECT 1 FROM subscriptions s WHERE s.user_id = ph.user_id AND s.status = 'approved'
+           )
+           GROUP BY ph.user_id
+           ORDER BY last_hit_at DESC
+           LIMIT ?""",
+        (limit,),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
 def count_phone_checks_in_period(date_from: str, date_to_exclusive: str) -> int:
     conn = db()
     n = conn.execute(

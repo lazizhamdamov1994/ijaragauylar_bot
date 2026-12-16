@@ -81,6 +81,7 @@ from bot.fraud_detection import (
     get_flagged_users,
     get_period_bounds,
     is_banned,
+    list_paywall_leads,
     unban_user,
 )
 from bot.helpers import (
@@ -714,6 +715,13 @@ def api_admin_edit_blocked_phone(digits: str, reason: str = Query(...), user: st
         raise HTTPException(status_code=404, detail="not_found")
     update_blocked_phone_reason(phone, reason)
     return {"ok": True}
+
+
+# ============================= ADMIN: LIMIT SOTIB OLMAGAN "QAYNOQ" MIJOZLAR =============================
+
+@router.get("/api/admin/paywall-leads")
+def api_admin_paywall_leads(user: str = Depends(check_auth)):
+    return list_paywall_leads()
 
 
 # ============================= ADMIN: XAVFLI FOYDALANUVCHILAR / FOYDALANUVCHI KARTASI =============================

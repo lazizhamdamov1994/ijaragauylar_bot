@@ -403,6 +403,7 @@ ADMIN_HTML = """<!DOCTYPE html>
 
     <div class="side-group-label">Foydalanuvchilar</div>
     <a data-tab="subscribers"><span class="icon">\U0001F4B3</span> Obunachilar</a>
+    <a data-tab="leads"><span class="icon">\U0001F525</span> Qaynoq mijozlar <span id="leads-badge" class="side-badge"></span></a>
     <a data-tab="flagged"><span class="icon">\U0001F6A8</span> Xavfli <span id="flagged-badge" class="side-badge"></span></a>
     <a data-tab="usersearch"><span class="icon">\U0001F50D</span> Qidiruv</a>
     <a data-tab="moderators"><span class="icon">\U0001F46E</span> Moderatorlar</a>
@@ -572,6 +573,19 @@ ADMIN_HTML = """<!DOCTYPE html>
       <div class="table-scroll">
         <table class="visit-table" id="subscribers-table">
           <thead><tr><th>Foydalanuvchi</th><th>user_id</th><th>Telefon</th><th>Muddati</th><th></th></tr></thead>
+          <tbody><tr><td colspan="5" class="empty-note">Yuklanmoqda...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="tab-leads" class="tab-page">
+    <div class="page-head"><h1>\U0001F525 Qaynoq mijozlar</h1></div>
+    <div class="panel-sub" style="margin-bottom:16px;">"Uy egasi raqami"ni ko'rishga urinib, lekin hali bitta ham Limit sotib olmagan foydalanuvchilar — ularga murojaat qilib savdoni oshirishingiz mumkin</div>
+    <div class="panel">
+      <div class="table-scroll">
+        <table class="visit-table" id="leads-table">
+          <thead><tr><th>Foydalanuvchi</th><th>user_id</th><th>Necha marta urindi</th><th>Oxirgi urinish</th><th></th></tr></thead>
           <tbody><tr><td colspan="5" class="empty-note">Yuklanmoqda...</td></tr></tbody>
         </table>
       </div>
@@ -1174,6 +1188,22 @@ async function cancelSubscriber(subId) {
   loadSubscribers();
 }
 
+async function loadLeads() {
+  const res = await fetch('/api/admin/paywall-leads');
+  const rows = await res.json();
+  document.getElementById('leads-badge').textContent = rows.length ? rows.length : '';
+  const tbody = document.querySelector('#leads-table tbody');
+  tbody.innerHTML = rows.length ? rows.map(l => `
+    <tr>
+      <td><b>${l.full_name || 'Nomsiz'}</b>${l.username ? ' · @' + l.username : ''}</td>
+      <td>${l.user_id}</td>
+      <td>${l.hit_count}</td>
+      <td>${(l.last_hit_at || '').slice(0, 10)}</td>
+      <td>${l.username ? `<a class="btn btn-secondary" style="padding:5px 10px;font-size:11.5px;" href="https://t.me/${l.username}" target="_blank">Yozish</a>` : ''}</td>
+    </tr>
+  `).join('') : `<tr><td colspan="5" class="empty-note">Hozircha bunday foydalanuvchi yo'q</td></tr>`;
+}
+
 async function loadFlagged() {
   const res = await fetch('/api/admin/flagged-users');
   const rows = await res.json();
@@ -1435,6 +1465,7 @@ loadInquiries();
 loadModerators();
 loadPending();
 loadSubscribers();
+loadLeads();
 loadFlagged();
 loadBlocked();
 loadSettings();
@@ -1446,6 +1477,7 @@ setInterval(loadInquiries, 30000);
 setInterval(loadModerators, 60000);
 setInterval(loadPending, 30000);
 setInterval(loadSubscribers, 60000);
+setInterval(loadLeads, 60000);
 setInterval(loadFlagged, 60000);
 setInterval(loadBlocked, 60000);
 setInterval(loadSupport, 30000);
