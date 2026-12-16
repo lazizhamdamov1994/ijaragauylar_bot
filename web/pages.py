@@ -1219,19 +1219,24 @@ form.addEventListener('submit', async function(e) {{
     return HTMLResponse(html)
 
 
-async def notify_telegram(chat_id: int, text: str, reply_markup: dict = None):
+async def notify_telegram(chat_id: int, text: str, reply_markup: dict = None) -> bool:
     """Bot API orqali to'g'ridan-to'g'ri Telegram xabar yuboradi (BOT_TOKEN
-    orqali) - dashboarddan botga alohida ulanishsiz."""
+    orqali) - dashboarddan botga alohida ulanishsiz. Qaytadi: True - yetib
+    bordi, False - yuborilmadi (masalan, foydalanuvchi botni bloklagan) -
+    bu qiymat admin paneldan ommaviy xabar yuborishda (kim yetdi/yetmadi)
+    ishlatiladi; mavjud chaqiruvchilar natijani tekshirmaydi, shuning uchun
+    xavfsiz o'zgarish."""
     if not BOT_TOKEN or not chat_id:
-        return
+        return False
     payload = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
     if reply_markup:
         payload["reply_markup"] = reply_markup
     try:
         async with httpx.AsyncClient(timeout=5) as client:
-            await client.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json=payload)
+            resp = await client.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage", json=payload)
+        return bool(resp.json().get("ok"))
     except Exception:
-        pass
+        return False
 
 
 # ============================= VEB-SAYTDAN E'LON JOYLASH (bot bilan to'liq integratsiya) =============================

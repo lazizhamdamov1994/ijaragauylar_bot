@@ -15,7 +15,7 @@ import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 
-from common.config import ADMIN_IDS, BOT_TOKEN, BOT_USERNAME, CHANNEL_ID, CHANNEL_USERNAME
+from common.config import ADMIN_IDS, BOT_TOKEN, BOT_USERNAME, CHANNEL_ID, CHANNEL_USERNAME, DASHBOARD_URL
 from common.db import (
     ai_accuracy_summary,
     broadcast_notification,
@@ -722,6 +722,41 @@ def api_admin_edit_blocked_phone(digits: str, reason: str = Query(...), user: st
 @router.get("/api/admin/paywall-leads")
 def api_admin_paywall_leads(user: str = Depends(check_auth)):
     return list_paywall_leads()
+
+
+@router.post("/api/admin/paywall-leads/message")
+async def api_admin_paywall_leads_message(request: Request, user: str = Depends(check_auth)):
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="invalid_json")
+    user_ids = body.get("user_ids") or []
+    message = (body.get("message") or "").strip()[:2000]
+    if not user_ids or not message:
+        raise HTTPException(status_code=400, detail="empty_fields")
+
+    # MUHIM: web_app tugmasi FAQAT shaxsiy bot chatida ishlaydi (bu yerda -
+    # bir xil), kanal postida emas - shu yerda to'g'ri, chunki xabar
+    # to'g'ridan-to'g'ri foydalanuvchining bot bilan shaxsiy chatiga boradi.
+    reply_markup = None
+    if DASHBOARD_URL and DASHBOARD_URL.startswith("https://"):
+        reply_markup = {"inline_keyboard": [[
+            {"text": "\U0001F513 Limit sotib olish", "web_app": {"url": f"{DASHBOARD_URL}/webapp-entry?next=/kabinet/limit"}}
+        ]]}
+
+    sent = 0
+    failed = []
+    for raw_uid in user_ids:
+        try:
+            uid = int(raw_uid)
+        except (TypeError, ValueError):
+            continue
+        ok = await notify_telegram(uid, message, reply_markup=reply_markup)
+        if ok:
+            sent += 1
+        else:
+            failed.append(uid)
+    return {"ok": True, "sent": sent, "failed": failed}
 
 
 # ============================= ADMIN: XAVFLI FOYDALANUVCHILAR / FOYDALANUVCHI KARTASI =============================

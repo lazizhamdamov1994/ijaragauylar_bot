@@ -582,11 +582,31 @@ ADMIN_HTML = """<!DOCTYPE html>
   <div id="tab-leads" class="tab-page">
     <div class="page-head"><h1>\U0001F525 Qaynoq mijozlar</h1></div>
     <div class="panel-sub" style="margin-bottom:16px;">"Uy egasi raqami"ni ko'rishga urinib, lekin hali bitta ham Limit sotib olmagan foydalanuvchilar — ularga murojaat qilib savdoni oshirishingiz mumkin</div>
+
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="form-row"><label>Xabar matni (quyida tanlangan HAR BIR foydalanuvchiga bot orqali shaxsiy xabar sifatida boradi)</label>
+        <textarea id="leads-message" rows="7" style="width:100%;resize:vertical;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);">Salom! \U0001F44B Men Ijaraga Uylar admini.
+
+Ko'rdimki, uy egasi raqamini ko'rmoqchi bo'lgansiz, lekin Limit yo'q ekan. Hozir ko'plab odamlar shu Limitdan foydalanib, ishonchli uy topmoqda.
+
+To'lov juda oddiy: chekni yuborasiz, 1-2 daqiqada tasdiqlanadi va darhol barcha raqamlarga kirish ochiladi. Agar biror sababga ko'ra chek tasdiqlanmasa - pulingiz darhol to'liq qaytariladi, bu kafolat. \U0001F512
+
+Savolingiz bo'lsa, menga shu yerda yozavering!</textarea>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap;">
+        <button class="btn btn-primary" id="leads-send-btn" onclick="sendLeadsMessage()" disabled>\U0001F4E9 Tanlanganlarga yuborish (<span id="leads-selected-count">0</span>)</button>
+        <span id="leads-send-status" style="font-size:12.5px;color:var(--muted);"></span>
+      </div>
+    </div>
+
     <div class="panel">
       <div class="table-scroll">
         <table class="visit-table" id="leads-table">
-          <thead><tr><th>Foydalanuvchi</th><th>user_id</th><th>Necha marta urindi</th><th>Oxirgi urinish</th><th></th></tr></thead>
-          <tbody><tr><td colspan="5" class="empty-note">Yuklanmoqda...</td></tr></tbody>
+          <thead><tr>
+            <th><input type="checkbox" id="leads-select-all" onchange="toggleAllLeads(this)"></th>
+            <th>Foydalanuvchi</th><th>user_id</th><th>Necha marta urindi</th><th>Oxirgi urinish</th><th></th>
+          </tr></thead>
+          <tbody><tr><td colspan="6" class="empty-note">Yuklanmoqda...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -1188,20 +1208,76 @@ async function cancelSubscriber(subId) {
   loadSubscribers();
 }
 
+let selectedLeadIds = new Set();
+
 async function loadLeads() {
   const res = await fetch('/api/admin/paywall-leads');
   const rows = await res.json();
   document.getElementById('leads-badge').textContent = rows.length ? rows.length : '';
+  // Ro'yxatdan chiqib ketgan (masalan endi Limit sotib olgan) foydalanuvchilarni
+  // tanlovdan ham avtomatik olib tashlaymiz.
+  const liveIds = new Set(rows.map(r => r.user_id));
+  Array.from(selectedLeadIds).forEach(id => { if (!liveIds.has(id)) selectedLeadIds.delete(id); });
   const tbody = document.querySelector('#leads-table tbody');
   tbody.innerHTML = rows.length ? rows.map(l => `
     <tr>
+      <td><input type="checkbox" class="leads-row-check" value="${l.user_id}" ${selectedLeadIds.has(l.user_id) ? 'checked' : ''} onchange="toggleLeadRow(${l.user_id}, this.checked)"></td>
       <td><b>${l.full_name || 'Nomsiz'}</b>${l.username ? ' · @' + l.username : ''}</td>
       <td>${l.user_id}</td>
       <td>${l.hit_count}</td>
       <td>${(l.last_hit_at || '').slice(0, 10)}</td>
       <td>${l.username ? `<a class="btn btn-secondary" style="padding:5px 10px;font-size:11.5px;" href="https://t.me/${l.username}" target="_blank">Yozish</a>` : ''}</td>
     </tr>
-  `).join('') : `<tr><td colspan="5" class="empty-note">Hozircha bunday foydalanuvchi yo'q</td></tr>`;
+  `).join('') : `<tr><td colspan="6" class="empty-note">Hozircha bunday foydalanuvchi yo'q</td></tr>`;
+  updateLeadsSelectionUI();
+}
+
+function toggleLeadRow(userId, checked) {
+  if (checked) selectedLeadIds.add(userId); else selectedLeadIds.delete(userId);
+  document.getElementById('leads-select-all').checked = false;
+  updateLeadsSelectionUI();
+}
+
+function toggleAllLeads(checkbox) {
+  document.querySelectorAll('.leads-row-check').forEach(cb => {
+    cb.checked = checkbox.checked;
+    const uid = parseInt(cb.value, 10);
+    if (checkbox.checked) selectedLeadIds.add(uid); else selectedLeadIds.delete(uid);
+  });
+  updateLeadsSelectionUI();
+}
+
+function updateLeadsSelectionUI() {
+  document.getElementById('leads-selected-count').textContent = selectedLeadIds.size;
+  document.getElementById('leads-send-btn').disabled = selectedLeadIds.size === 0;
+}
+
+async function sendLeadsMessage() {
+  const message = document.getElementById('leads-message').value.trim();
+  const statusEl = document.getElementById('leads-send-status');
+  if (!message) { alert('Xabar matnini kiriting.'); return; }
+  if (!selectedLeadIds.size) return;
+  if (!confirm(`${selectedLeadIds.size} ta foydalanuvchiga shu xabar yuborilsinmi?`)) return;
+  const btn = document.getElementById('leads-send-btn');
+  btn.disabled = true;
+  statusEl.textContent = 'Yuborilmoqda...';
+  try {
+    const res = await fetch('/api/admin/paywall-leads/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_ids: Array.from(selectedLeadIds), message }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      const failedCount = (data.failed || []).length;
+      statusEl.textContent = `✅ ${data.sent} ta yetib bordi` + (failedCount ? `, ${failedCount} ta yetmadi (ehtimol botni bloklagan)` : '');
+    } else {
+      statusEl.textContent = '❌ Xatolik: ' + (data.detail || "noma'lum xatolik");
+    }
+  } catch (e) {
+    statusEl.textContent = '❌ Internet aloqasida xatolik.';
+  }
+  updateLeadsSelectionUI();
 }
 
 async function loadFlagged() {
