@@ -402,4 +402,30 @@ async def check_phone_receive(update: Update, context: ContextTypes.DEFAULT_TYPE
     return ConversationHandler.END
 
 
+# ============================= MINI APP AUTENTIFIKATSIYA KO'PRIGI SINOVI (faqat admin, vaqtinchalik) =============================
+#
+# Bu - Mini App (Telegram WebApp) orqali saytga initData asosida avtomatik
+# kirish ko'prigini ('web/webapp-entry' + '/auth/webapp-login') sinash uchun
+# vaqtinchalik buyruq. Haqiqiy Mini App funksiyalari (masalan "Uy egasi
+# raqami" yoki "Mening e'lonlarim"ni Mini App qilish) qurilgach, bu sinov
+# tugmasi kerak bo'lmay qoladi va olib tashlanadi.
+
+async def webapptest_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        return
+    if not DASHBOARD_URL:
+        await update.message.reply_text("DASHBOARD_URL sozlanmagan.")
+        return
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            "\U0001F9EA Kabinetni Mini App sifatida ochish",
+            web_app=WebAppInfo(url=f"{DASHBOARD_URL}/webapp-entry?next=/kabinet"),
+        ),
+    ]])
+    await update.message.reply_text(
+        "Mini App autentifikatsiya ko'prigini sinash uchun tugmani bosing - "
+        "kabinetga parolsiz, Telegram orqali avtomatik kirishi kerak.",
+        reply_markup=keyboard,
+    )
+
 

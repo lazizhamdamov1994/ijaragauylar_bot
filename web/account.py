@@ -9,7 +9,7 @@ import urllib.parse
 
 import httpx
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from common.config import ADMIN_IDS, BOT_TOKEN, BOT_USERNAME, CARD_HOLDER, CHANNEL_ID, SESSION_COOKIE, SESSION_MAX_AGE, SITE_URL
 from common.db import (
@@ -27,7 +27,7 @@ from common.db import (
     update_listing_fields,
 )
 
-from web.auth import create_session_token, get_current_tg_user, is_web_subscribed, verify_telegram_auth
+from web.auth import create_session_token, get_current_tg_user, is_web_subscribed, verify_telegram_auth, verify_webapp_init_data
 from common.districts import current_usd_to_som_rate, format_price_dual
 from web.listings_data import current_card_number, current_subscription_days, current_subscription_price
 from web.pages import notify_telegram, telegram_upload_photos
@@ -111,6 +111,75 @@ async def telegram_auth_callback(request: Request):
     resp = RedirectResponse(next_url, status_code=302)
     resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_MAX_AGE, httponly=True, secure=True, samesite="lax")
     return resp
+
+
+@router.post("/auth/webapp-login")
+async def webapp_login(request: Request):
+    """Telegram Mini App (WebApp) ichidan chaqiriladi - 'web/webapp-entry'
+    sahifasi `Telegram.WebApp.initData`ni shu yerga yuboradi. To'g'ri bo'lsa
+    Login Widget bilan BIR XIL sessiya cookie o'rnatiladi, shu tufayli
+    saytdagi mavjud sahifalar (kabinet va h.k.) Mini App ichida qo'shimcha
+    o'zgarishsiz ishlayveradi."""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Noto'g'ri so'rov.")
+    user = verify_webapp_init_data(body.get("init_data", ""))
+    if not user:
+        raise HTTPException(status_code=403, detail="Telegram WebApp tasdiqlash muvaffaqiyatsiz tugadi.")
+    token = create_session_token(user["id"], user.get("first_name", ""), user.get("username", ""))
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_MAX_AGE, httponly=True, secure=True, samesite="lax")
+    return resp
+
+
+@router.get("/webapp-entry", response_class=HTMLResponse)
+def webapp_entry_page(next: str = Query("/kabinet")):
+    """Mini App tugmalari to'g'ridan-to'g'ri maqsad sahifaga emas, shu
+    'ko'prik' sahifaga ochiladi: u Telegram WebApp SDK orqali initData'ni
+    o'qib, uni /auth/webapp-login'ga yuboradi, sessiya o'rnatilgach esa
+    haqiqiy maqsad sahifaga ('next') o'tadi."""
+    if not next.startswith("/") or next.startswith("//"):
+        next = "/kabinet"
+    next_json = json.dumps(next)
+    html = f"""<!DOCTYPE html>
+<html lang="uz"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kirilmoqda...</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
+font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#fff;color:#888;font-size:14px;}}
+</style>
+</head>
+<body>
+<div id="msg">Yuklanmoqda...</div>
+<script>
+(function(){{
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg || !tg.initData) {{
+    document.getElementById('msg').textContent = 'Bu sahifa faqat Telegram ilovasi ichida ishlaydi.';
+    return;
+  }}
+  tg.ready();
+  fetch('/auth/webapp-login', {{
+    method: 'POST',
+    headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify({{init_data: tg.initData}}),
+  }}).then(function(r){{
+    if (r.ok) {{
+      window.location.href = {next_json};
+    }} else {{
+      document.getElementById('msg').textContent = 'Tasdiqlashda xatolik. Qaytadan urinib ko\\'ring.';
+    }}
+  }}).catch(function(){{
+    document.getElementById('msg').textContent = 'Internet aloqasida xatolik.';
+  }});
+}})();
+</script>
+</body></html>"""
+    return HTMLResponse(html)
 
 
 @router.get("/logout")
