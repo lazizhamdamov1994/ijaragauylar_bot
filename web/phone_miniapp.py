@@ -23,8 +23,9 @@ from bot.menu import evaluate_phone_reveal
 from common.config import ADMIN_IDS, SESSION_COOKIE, SESSION_MAX_AGE
 from common.mini_app_auth import create_phone_reveal_token, verify_phone_reveal_token
 from web.auth import create_session_token, verify_webapp_init_data
+from web.listings_data import current_subscription_days, current_subscription_price
 from web.pages import notify_telegram
-from web.render import CSS_VERSION, esc_html, webapp_chrome_html
+from web.render import CSS_VERSION, esc_html, t, webapp_chrome_html
 
 router = APIRouter()
 
@@ -125,6 +126,32 @@ def phone_miniapp(token: str = Query("")):
   padding:14px;border-radius:var(--radius-pill);font-weight:700;font-size:15px;text-decoration:none;
   background:var(--brand);color:#fff;margin-bottom:10px;">\U0001F4DE Qo'ng'iroq qilish</a>
   {msg_html}
+</div>"""
+    return HTMLResponse(_shell(body))
+
+
+@router.get("/webapp/limit-info", response_class=HTMLResponse)
+def webapp_limit_info(listing_id: str = Query(""), price: int = Query(0), days: int = Query(0)):
+    """Zero-hop oqimda "need_limit" holati uchun - karta raqami TO'G'RIDAN-
+    TO'G'RI chiqmaydi, avval nega ko'rinmayotgani uz+ru tilda tushuntiriladi
+    va "Limit sotib olish" tugmasi bosilgandagina /kabinet/limit (karta +
+    chek yuklash) ochiladi."""
+    price = price or current_subscription_price()
+    days = days or current_subscription_days()
+    buy_next = f"/kabinet/limit?listing_id={esc_html(listing_id)}" if listing_id else "/kabinet/limit"
+
+    body = f"""<div class="card">
+  <div class="phone-badge" style="background:linear-gradient(135deg,#9AA3AF,#5B6472);box-shadow:0 8px 20px -6px rgba(91,100,114,.45);">\U0001F512</div>
+  <div style="font-size:13px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.3px;margin-bottom:14px;">Limit kerak</div>
+  <div style="font-size:14.5px;color:var(--ink);line-height:1.55;">{esc_html(t("uz", "paywall_no_limit_msg"))}</div>
+  <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-top:8px;">{esc_html(t("ru", "paywall_no_limit_msg"))}</div>
+  <div style="background:var(--bg-soft);border-radius:14px;padding:12px;margin:18px 0;">
+    <div style="font-family:var(--font-display);font-size:21px;font-weight:800;color:var(--ink);">{price:,} so'm
+      <span style="font-size:13px;font-weight:600;color:var(--muted);"> / {days} kun</span></div>
+  </div>
+  <a href="{buy_next}" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+  padding:14px;border-radius:var(--radius-pill);font-weight:700;font-size:15px;text-decoration:none;
+  background:var(--brand);color:#fff;">\U0001F513 Limit sotib olish</a>
 </div>"""
     return HTMLResponse(_shell(body))
 
@@ -241,7 +268,10 @@ async def webapp_launch_verify(request: Request):
             return _with_session_cookie(JSONResponse({"action": "redirect", "to": f"/webapp/raqam?token={phone_token}"}))
 
         if status == "need_limit":
-            return _with_session_cookie(JSONResponse({"action": "redirect", "to": "/kabinet/limit"}))
+            info_url = f"/webapp/limit-info?price={result['price']}&days={result['days']}"
+            if listing_id:
+                info_url += f"&listing_id={listing_id}"
+            return _with_session_cookie(JSONResponse({"action": "redirect", "to": info_url}))
 
         message = _LAUNCH_ERROR_MESSAGES.get(status, "Xatolik yuz berdi.")
         return JSONResponse({"action": "error", "message": message})
