@@ -143,6 +143,16 @@ def init_schema() -> None:
         """CREATE TABLE IF NOT EXISTS paywall_hits (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, listing_id INTEGER, hit_at TEXT)"""
     )
+    # "Qaynoq mijozlar" (paywall_hits) bilan ishlash uchun - admin yuborgan
+    # ('out') VA foydalanuvchining botga yozgan har qanday erkin matni
+    # ('in', bot/menu.py: incoming_lead_message()) BITTA joyda, xronologik
+    # tartibda saqlanadi - admin panelda suhbat tarixi sifatida ko'rsatiladi.
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS lead_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, direction TEXT NOT NULL,
+            message TEXT NOT NULL, created_at TEXT)"""
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_lead_messages_user ON lead_messages(user_id)")
     conn.execute(
         """CREATE TABLE IF NOT EXISTS phone_check_uses (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, checked_at TEXT)"""

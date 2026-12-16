@@ -313,6 +313,11 @@ def main():
         filters.Regex(f"^({re.escape(BTN_LISTINGS)}|{re.escape(BTN_LOCATION_ALERT)}|{re.escape(BTN_MY_LOCATIONS)}|{re.escape(BTN_CHANNEL)}|{re.escape(BTN_STATS)}|{re.escape(BTN_SUBSCRIBERS)}|{re.escape(BTN_SETTINGS)}|{re.escape(BTN_PENDING)}|{re.escape(BTN_BLOCKED)}|{re.escape(BTN_MODERATORS)}|{re.escape(BTN_FLAGGED)}|{re.escape(BTN_LISTINGS_MAP)}|{re.escape(BTN_ADMIN_PANEL)}|{re.escape(BTN_DISTRICT_ALIASES)})$"),
         text_menu_router,
     ))
+    # MUHIM: ENG OXIRIDA (barcha ConversationHandler va tugma-regex
+    # handlerlaridan KEYIN) - shuning uchun faqat hech qaysi mavjud oqimga
+    # mos kelmagan, oddiy shaxsiy matn xabarlarini ushlaydi ("Mijozlar
+    # bilan ishlash" - admin panel - uchun lead_messages'ga yozadi).
+    app.add_handler(MessageHandler(filters.ChatType.PRIVATE & filters.TEXT & ~filters.COMMAND, incoming_lead_message))
     app.add_handler(CallbackQueryHandler(admin_approve, pattern=r"^admin_approve_(listing|sub)_\d+$"))
     app.add_handler(CallbackQueryHandler(boostpay_approve_router, pattern=r"^boostpay_approve_\d+$"))
     app.add_handler(CallbackQueryHandler(boostpay_reject_router, pattern=r"^boostpay_reject_\d+$"))

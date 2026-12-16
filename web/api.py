@@ -79,9 +79,11 @@ from bot.fraud_detection import (
     count_reports_made,
     count_reports_received,
     get_flagged_users,
+    get_lead_conversation,
     get_period_bounds,
     is_banned,
     list_paywall_leads,
+    log_lead_message,
     unban_user,
 )
 from bot.helpers import (
@@ -724,6 +726,11 @@ def api_admin_paywall_leads(user: str = Depends(check_auth)):
     return list_paywall_leads()
 
 
+@router.get("/api/admin/paywall-leads/{target_user_id}/conversation")
+def api_admin_paywall_lead_conversation(target_user_id: int, user: str = Depends(check_auth)):
+    return get_lead_conversation(target_user_id)
+
+
 @router.post("/api/admin/paywall-leads/message")
 async def api_admin_paywall_leads_message(request: Request, user: str = Depends(check_auth)):
     try:
@@ -754,6 +761,10 @@ async def api_admin_paywall_leads_message(request: Request, user: str = Depends(
         ok = await notify_telegram(uid, message, reply_markup=reply_markup)
         if ok:
             sent += 1
+            # MUHIM: faqat HAQIQATDA yetib borgan xabar "suhbat tarixi"ga
+            # yoziladi - aks holda bloklangan foydalanuvchiga "yuborilgan"
+            # deb noto'g'ri ko'rsatilardi.
+            log_lead_message(uid, "out", message)
         else:
             failed.append(uid)
     return {"ok": True, "sent": sent, "failed": failed}

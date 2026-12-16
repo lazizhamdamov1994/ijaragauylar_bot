@@ -403,7 +403,7 @@ ADMIN_HTML = """<!DOCTYPE html>
 
     <div class="side-group-label">Foydalanuvchilar</div>
     <a data-tab="subscribers"><span class="icon">\U0001F4B3</span> Obunachilar</a>
-    <a data-tab="leads"><span class="icon">\U0001F525</span> Qaynoq mijozlar <span id="leads-badge" class="side-badge"></span></a>
+    <a data-tab="leads"><span class="icon">\U0001F465</span> Mijozlar bilan ishlash <span id="leads-badge" class="side-badge"></span></a>
     <a data-tab="flagged"><span class="icon">\U0001F6A8</span> Xavfli <span id="flagged-badge" class="side-badge"></span></a>
     <a data-tab="usersearch"><span class="icon">\U0001F50D</span> Qidiruv</a>
     <a data-tab="moderators"><span class="icon">\U0001F46E</span> Moderatorlar</a>
@@ -580,8 +580,8 @@ ADMIN_HTML = """<!DOCTYPE html>
   </div>
 
   <div id="tab-leads" class="tab-page">
-    <div class="page-head"><h1>\U0001F525 Qaynoq mijozlar</h1></div>
-    <div class="panel-sub" style="margin-bottom:16px;">"Uy egasi raqami"ni ko'rishga urinib, lekin hali bitta ham Limit sotib olmagan foydalanuvchilar — ularga murojaat qilib savdoni oshirishingiz mumkin</div>
+    <div class="page-head"><h1>\U0001F465 Mijozlar bilan ishlash</h1></div>
+    <div class="panel-sub" style="margin-bottom:16px;">"Uy egasi raqami"ni ko'rishga urinib, lekin hali bitta ham Limit sotib olmagan foydalanuvchilar — ularga murojaat qiling, yozgan javoblarini shu yerdan ko'ring va suhbatni davom ettiring</div>
 
     <div class="panel" style="margin-bottom:16px;">
       <div class="form-row"><label>Xabar matni (quyida tanlangan HAR BIR foydalanuvchiga bot orqali shaxsiy xabar sifatida boradi)</label>
@@ -604,13 +604,15 @@ Savolingiz bo'lsa, menga shu yerda yozavering!</textarea>
         <table class="visit-table" id="leads-table">
           <thead><tr>
             <th><input type="checkbox" id="leads-select-all" onchange="toggleAllLeads(this)"></th>
-            <th>Foydalanuvchi</th><th>user_id</th><th>Necha marta urindi</th><th>Oxirgi urinish</th><th></th>
+            <th>Foydalanuvchi</th><th>user_id</th><th>Necha marta urindi</th><th>Oxirgi urinish</th><th>Holat</th><th></th>
           </tr></thead>
-          <tbody><tr><td colspan="6" class="empty-note">Yuklanmoqda...</td></tr></tbody>
+          <tbody><tr><td colspan="7" class="empty-note">Yuklanmoqda...</td></tr></tbody>
         </table>
       </div>
     </div>
   </div>
+
+  <div id="lead-chat-modal"></div>
 
   <div id="tab-flagged" class="tab-page">
     <div class="page-head"><h1>\U0001F6A8 Xavfli foydalanuvchilar</h1></div>
@@ -1226,10 +1228,27 @@ async function loadLeads() {
       <td>${l.user_id}</td>
       <td>${l.hit_count}</td>
       <td>${(l.last_hit_at || '').slice(0, 10)}</td>
-      <td>${l.username ? `<a class="btn btn-secondary" style="padding:5px 10px;font-size:11.5px;" href="https://t.me/${l.username}" target="_blank">Yozish</a>` : ''}</td>
+      <td>${leadStatusBadge(l)}</td>
+      <td style="white-space:nowrap;">
+        <button class="btn btn-secondary" style="padding:5px 10px;font-size:11.5px;" onclick="openLeadChat(${l.user_id})">\U0001F4AC Suhbat</button>
+        ${l.username ? `<a class="btn btn-secondary" style="padding:5px 10px;font-size:11.5px;" href="https://t.me/${l.username}" target="_blank">Yozish</a>` : ''}
+      </td>
     </tr>
-  `).join('') : `<tr><td colspan="6" class="empty-note">Hozircha bunday foydalanuvchi yo'q</td></tr>`;
+  `).join('') : `<tr><td colspan="7" class="empty-note">Hozircha bunday foydalanuvchi yo'q</td></tr>`;
   updateLeadsSelectionUI();
+}
+
+function leadStatusBadge(l) {
+  if (l.has_unread_reply) {
+    return `<span style="background:#E8F8EE;color:#1B8A4A;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;">\U0001F4AC Javob kutilmoqda</span>`;
+  }
+  if (l.reattempted_after_contact) {
+    return `<span style="background:#FFF4E5;color:#B45A00;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;">\U0001F501 Yana urindi</span>`;
+  }
+  if (l.last_message_out_at) {
+    return `<span style="background:var(--bg-soft);color:var(--muted);font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;">✉️ ${l.last_message_out_at.slice(0, 10)}</span>`;
+  }
+  return `<span style="color:var(--muted);font-size:12px;">—</span>`;
 }
 
 function toggleLeadRow(userId, checked) {
@@ -1278,6 +1297,81 @@ async function sendLeadsMessage() {
     statusEl.textContent = '❌ Internet aloqasida xatolik.';
   }
   updateLeadsSelectionUI();
+}
+
+function escapeHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+
+let leadChatUserId = null;
+
+async function openLeadChat(userId) {
+  leadChatUserId = userId;
+  document.getElementById('lead-chat-modal').innerHTML = `
+    <div class="modal-overlay" onclick="if(event.target===this) closeLeadChat()">
+      <div class="modal-box" style="max-width:480px;display:flex;flex-direction:column;max-height:86vh;">
+        <button class="modal-close" onclick="closeLeadChat()">✕</button>
+        <h3>\U0001F4AC Suhbat (user_id: ${userId})</h3>
+        <div id="lead-chat-thread" style="flex:1;overflow-y:auto;margin:4px 0 14px;padding-right:2px;min-height:120px;">
+          <div class="empty-note">Yuklanmoqda...</div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <textarea id="lead-chat-reply" rows="2" style="flex:1;resize:vertical;font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line);" placeholder="Javob yozing..."></textarea>
+          <button class="btn btn-primary" onclick="sendLeadChatReply()">Yuborish</button>
+        </div>
+      </div>
+    </div>`;
+  await loadLeadChatThread();
+}
+
+async function loadLeadChatThread() {
+  if (!leadChatUserId) return;
+  const res = await fetch(`/api/admin/paywall-leads/${leadChatUserId}/conversation`);
+  const msgs = await res.json();
+  const el = document.getElementById('lead-chat-thread');
+  if (!el) return; // modal shu orada yopilgan bo'lishi mumkin
+  el.innerHTML = msgs.length ? msgs.map(m => `
+    <div style="display:flex;${m.direction === 'out' ? 'justify-content:flex-end;' : ''}margin-bottom:8px;">
+      <div style="max-width:78%;padding:8px 12px;border-radius:14px;font-size:13.5px;line-height:1.45;white-space:pre-wrap;
+        ${m.direction === 'out' ? 'background:var(--brand);color:#fff;border-bottom-right-radius:4px;' : 'background:var(--bg-soft);color:var(--ink);border-bottom-left-radius:4px;'}">
+        ${escapeHtml(m.message)}
+        <div style="font-size:10px;opacity:.7;margin-top:3px;">${(m.created_at || '').slice(0, 16)}</div>
+      </div>
+    </div>
+  `).join('') : `<div class="empty-note">Hali yozishma yo'q</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+
+function closeLeadChat() {
+  leadChatUserId = null;
+  document.getElementById('lead-chat-modal').innerHTML = '';
+}
+
+async function sendLeadChatReply() {
+  const textarea = document.getElementById('lead-chat-reply');
+  const message = textarea.value.trim();
+  if (!message || !leadChatUserId) return;
+  textarea.disabled = true;
+  try {
+    const res = await fetch('/api/admin/paywall-leads/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_ids: [leadChatUserId], message }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.sent) {
+      textarea.value = '';
+      await loadLeadChatThread();
+      loadLeads();
+    } else {
+      alert("Yuborilmadi (foydalanuvchi botni bloklagan bo'lishi mumkin).");
+    }
+  } catch (e) {
+    alert('Internet aloqasida xatolik.');
+  }
+  textarea.disabled = false;
 }
 
 async function loadFlagged() {

@@ -450,6 +450,35 @@ async def text_menu_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await show_district_alias_districts(update, context)
 
 
+async def incoming_lead_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """bot/main.py'da ENG OXIRIDA (barcha ConversationHandler va tugma
+    handlerlaridan KEYIN) ro'yxatdan o'tkazilgan - shuning uchun faqat
+    hech qaysi mavjud oqimga mos kelmagan, oddiy shaxsiy matn xabarlarida
+    ishga tushadi. Avval bunday xabar sira ko'rinmasdi (bot sukut saqlardi)
+    - endi "Qaynoq mijozlar/Mijozlar bilan ishlash" (admin panel)da
+    suhbat sifatida ko'rinishi uchun lead_messages'ga yoziladi, admin(lar)ga
+    tezkor bildirishnoma yuboriladi, foydalanuvchiga esa qisqa tasdiq
+    qaytariladi (shunsiz "bot javob bermayapti" degan taassurot qolardi)."""
+    user = update.effective_user
+    text = (update.message.text or "").strip()
+    if not text or is_admin(user.id) or is_staff(user.id):
+        return
+    upsert_user(user.id, user.username, user.full_name)
+    log_lead_message(user.id, "in", text)
+    await update.message.reply_text("✅ Xabaringiz qabul qilindi. Administrator tez orada javob beradi.")
+    uname = f"@{user.username}" if user.username else f"ID:{user.id}"
+    alert = (
+        f"\U0001F4AC <b>Yangi xabar</b> ({esc(user.full_name or '')} · {esc(uname)})\n\n"
+        f"{esc(text)}\n\n"
+        "\U0001F4CA Javob berish: admin panel → «Mijozlar bilan ishlash»."
+    )
+    for admin_id in ADMIN_IDS:
+        try:
+            await context.bot.send_message(admin_id, alert, parse_mode=ParseMode.HTML)
+        except Exception:
+            pass
+
+
 async def show_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = InlineKeyboardMarkup([
         [InlineKeyboardButton("\U0001F4C5 Kunlik", callback_data="statsperiod_daily"),

@@ -85,28 +85,67 @@ def count_paywall_hits_in_period(date_from: str, date_to_exclusive: str) -> int:
     return n
 
 
+def log_lead_message(user_id: int, direction: str, message: str) -> None:
+    """direction: 'out' (admin -> foydalanuvchi) yoki 'in' (foydalanuvchi ->
+    admin, bot/menu.py: incoming_lead_message() orqali yoziladi)."""
+    conn = db()
+    conn.execute(
+        "INSERT INTO lead_messages (user_id, direction, message, created_at) VALUES (?, ?, ?, ?)",
+        (user_id, direction, message, now_str()),
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_lead_conversation(user_id: int, limit: int = 200) -> list:
+    conn = db()
+    rows = conn.execute(
+        "SELECT direction, message, created_at FROM lead_messages WHERE user_id = ? ORDER BY created_at ASC LIMIT ?",
+        (user_id, limit),
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
 def list_paywall_leads(limit: int = 200) -> list:
     """"Uy egasi raqami"ni ko'rishga urinib (paywall_hits), lekin hech qachon
     bitta ham Limit sotib OLMAGAN (subscriptions'da 'approved' holati yo'q)
     foydalanuvchilar ro'yxati - bular sotuvni ko'tarish uchun admin qo'lda
     murojaat qilishi mumkin bo'lgan "qaynoq" mijozlar (qiziqish bildirgan,
-    lekin hali to'lamagan)."""
+    lekin hali to'lamagan). Har biriga lead_messages'dan oxirgi chiquvchi/
+    kiruvchi xabar vaqti ham qo'shiladi - shulardan
+    "reattempted_after_contact" (xabar yuborgandan KEYIN yana urinib
+    ko'rgan - sotuvga eng yaqin signal) va "has_unread_reply" (javobi
+    kutilayotgan - admin birinchi navbatda shularga qarashi kerak)
+    hisoblanadi."""
     conn = db()
     rows = conn.execute(
         """SELECT ph.user_id AS user_id, u.username AS username, u.full_name AS full_name,
-                  COUNT(*) AS hit_count, MIN(ph.hit_at) AS first_hit_at, MAX(ph.hit_at) AS last_hit_at
+                  COUNT(*) AS hit_count, MIN(ph.hit_at) AS first_hit_at, MAX(ph.hit_at) AS last_hit_at,
+                  (SELECT MAX(created_at) FROM lead_messages lm WHERE lm.user_id = ph.user_id AND lm.direction = 'out') AS last_message_out_at,
+                  (SELECT MAX(created_at) FROM lead_messages lm WHERE lm.user_id = ph.user_id AND lm.direction = 'in') AS last_message_in_at
            FROM paywall_hits ph
            LEFT JOIN users u ON u.user_id = ph.user_id
            WHERE NOT EXISTS (
                SELECT 1 FROM subscriptions s WHERE s.user_id = ph.user_id AND s.status = 'approved'
            )
            GROUP BY ph.user_id
-           ORDER BY last_hit_at DESC
+           ORDER BY
+               (last_message_in_at IS NOT NULL AND (last_message_out_at IS NULL OR last_message_in_at > last_message_out_at)) DESC,
+               last_hit_at DESC
            LIMIT ?""",
         (limit,),
     ).fetchall()
     conn.close()
-    return [dict(r) for r in rows]
+    result = []
+    for r in rows:
+        d = dict(r)
+        d["reattempted_after_contact"] = bool(d["last_message_out_at"] and d["last_hit_at"] > d["last_message_out_at"])
+        d["has_unread_reply"] = bool(
+            d["last_message_in_at"] and (not d["last_message_out_at"] or d["last_message_in_at"] > d["last_message_out_at"])
+        )
+        result.append(d)
+    return result
 
 
 def count_phone_checks_in_period(date_from: str, date_to_exclusive: str) -> int:
