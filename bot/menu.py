@@ -31,6 +31,7 @@ from telegram.ext import ContextTypes, ConversationHandler, filters
 
 from common.config import ADMIN_IDS, ADMIN_USERNAME, BOT_TOKEN as TOKEN, CARD_HOLDER, CHANNEL_ID, CHANNEL_USERNAME, DASHBOARD_URL, DB_PATH, DEFAULT_SETTINGS as INITIAL_SETTINGS, MAX_DAILY_LISTINGS, MOD_DAILY_LISTINGS, STALE_CHECK_DAYS
 
+from common.mini_app_auth import create_phone_reveal_token
 from common.telegram_media import watermark_telegram_photo
 
 from bot.constants import *  # noqa: F401,F403
@@ -212,9 +213,23 @@ async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, li
                 except Exception:
                     logger.exception("Adminga (%s) shubhali faollik xabarini yuborib bo'lmadi", admin_id)
 
+    # MUHIM: Mini App tugmasi QO'SHIMCHA (ixtiyoriy chiroy) - asosiy matn
+    # xabari (tel: havola bilan) O'ZGARISHSIZ qoladi, shunchaki pastda
+    # yana bitta chiroyli ko'rinish variantini taklif qiladi. web_app
+    # tugmasi FAQAT shaxsiy chatda ishlaydi - bu yerga reveal_phone_core()
+    # har doim shaxsiy chatdan (deep-link yoki callback orqali) kirib
+    # keladi, shuning uchun bemalol ishlatish mumkin.
+    keyboard = None
+    if DASHBOARD_URL and DASHBOARD_URL.startswith("https://"):
+        token = create_phone_reveal_token(listing_id, user_id)
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
+            "✨ Chiroyli ko'rinishda ochish",
+            web_app=WebAppInfo(url=f"{DASHBOARD_URL}/webapp/raqam?token={token}"),
+        )]])
+
     await context.bot.send_message(
         user_id, phone_reveal_text(listing) + free_note, parse_mode=ParseMode.HTML,
-        disable_web_page_preview=True,
+        disable_web_page_preview=True, reply_markup=keyboard,
     )
 
 
