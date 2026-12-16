@@ -4,16 +4,92 @@ Butun HTML/CSS/JS bitta statik shablon (server tomonidan hisoblanadigan
 o'zgaruvchi yo'q - ma'lumotlar JS orqali /api/* dan olinadi).
 """
 import html
+import json
 
-from fastapi import APIRouter, Depends
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from bot.db import list_group_trusted_posters
-from web.auth import check_auth
+# MUHIM: bot/'dan import (boshqa web/ fayllaridagi bilan bir xil naqsh) -
+# admin ro'yxati BITTA joyda qolishi uchun.
+from bot.helpers import is_admin
+from web.auth import ADMIN_SESSION_COOKIE, ADMIN_SESSION_MAX_AGE, check_auth, create_admin_session_token, verify_webapp_init_data
+from web.render import webapp_chrome_html
 
 router = APIRouter()
 
 # ============================= SAHIFALAR =============================
+
+@router.post("/auth/admin-webapp-login")
+async def admin_webapp_login(request: Request):
+    """Telegram Mini App (WebApp) ichidan chaqiriladi - '/webapp-entry-admin'
+    sahifasi initData'ni shu yerga yuboradi. Faqat is_admin() TASDIQLAGAN
+    foydalanuvchiga ALOHIDA admin-sessiya cookie o'rnatiladi (oddiy
+    foydalanuvchi SESSION_COOKIE'sidan BUTUNLAY ALOHIDA, almashtirib
+    bo'lmaydigan imzo namespace'i bilan - web/auth.py: ADMIN_SESSION_COOKIE)."""
+    try:
+        body = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Noto'g'ri so'rov.")
+    user = verify_webapp_init_data(body.get("init_data", ""))
+    if not user:
+        raise HTTPException(status_code=403, detail="Telegram WebApp tasdiqlash muvaffaqiyatsiz tugadi.")
+    uid = user["id"]
+    if not is_admin(uid):
+        raise HTTPException(status_code=403, detail="Sizda admin huquqi yo'q.")
+    token = create_admin_session_token(uid)
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(ADMIN_SESSION_COOKIE, token, max_age=ADMIN_SESSION_MAX_AGE, httponly=True, secure=True, samesite="lax")
+    return resp
+
+
+@router.get("/webapp-entry-admin", response_class=HTMLResponse)
+def webapp_entry_admin_page(next: str = Query("/admin")):
+    """'/webapp-entry'ning admin versiyasi - /auth/admin-webapp-login'ga
+    yuboradi (oddiy /auth/webapp-login'ga EMAS - ikkalasi butunlay boshqa
+    cookie/huquq)."""
+    if not next.startswith("/") or next.startswith("//"):
+        next = "/admin"
+    next_json = json.dumps(next)
+    html_page = f"""<!DOCTYPE html>
+<html lang="uz"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kirilmoqda...</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
+font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#fff;color:#888;font-size:14px;}}
+</style>
+</head>
+<body>
+<div id="msg">Yuklanmoqda...</div>
+<script>
+(function(){{
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg || !tg.initData) {{
+    document.getElementById('msg').textContent = 'Bu sahifa faqat Telegram ilovasi ichida ishlaydi.';
+    return;
+  }}
+  tg.ready();
+  fetch('/auth/admin-webapp-login', {{
+    method: 'POST',
+    headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify({{init_data: tg.initData}}),
+  }}).then(function(r){{
+    if (r.ok) {{
+      window.location.href = {next_json};
+    }} else {{
+      document.getElementById('msg').textContent = 'Sizda admin huquqi yo\\'q yoki tasdiqlashda xatolik.';
+    }}
+  }}).catch(function(){{
+    document.getElementById('msg').textContent = 'Internet aloqasida xatolik.';
+  }});
+}})();
+</script>
+</body></html>"""
+    return HTMLResponse(html_page)
+
 
 @router.get("/admin", response_class=HTMLResponse)
 def dashboard_page(user: str = Depends(check_auth)):
@@ -1377,4 +1453,10 @@ setInterval(loadSupport, 30000);
 </body>
 </html>
 """
+
+# MUHIM: ADMIN_HTML statik satr (server-hisoblangan o'zgaruvchisiz) - Mini
+# App qobig'ini (yopish tugmasi, brend rangi) import vaqtida BIR MARTA shu
+# yerda <body> tegidan keyin qo'shamiz. Oddiy brauzerda bu HECH NARSANI
+# o'zgartirmaydi (webapp_chrome_html() faqat Telegram ichida ishga tushadi).
+ADMIN_HTML = ADMIN_HTML.replace("<body>\n", "<body>\n" + webapp_chrome_html() + "\n", 1)
 

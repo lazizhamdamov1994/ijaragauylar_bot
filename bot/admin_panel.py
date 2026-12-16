@@ -430,6 +430,26 @@ async def show_settings_menu(update: Update, context: ContextTypes.DEFAULT_TYPE)
     )
 
 
+async def show_settings_menu_or_app(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """"Sozlamalar" tugmasi bosilganda - DASHBOARD_URL https sozlangan
+    bo'lsa, admin panelning allaqachon guruhlarga ajratilgan, tushunarli
+    izohli "Sozlamalar" bo'limini Mini App sifatida ochadi (eski matn
+    menyusi O'RNIGA - ikkalasi bir xil ma'lumotni ko'rsatadi, lekin Mini
+    App zamonaviy va statistika/boshqa bo'limlar bilan BIR JOYDA). Sozlanmagan
+    bo'lsa, eski inline-keyboard menyusiga zaxira qiladi (hech narsa buzilmaydi)."""
+    if not DASHBOARD_URL or not DASHBOARD_URL.startswith("https://"):
+        await show_settings_menu(update, context)
+        return
+    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
+        "\u2699\ufe0f Sozlamalarni ochish",
+        web_app=WebAppInfo(url=f"{DASHBOARD_URL}/webapp-entry-admin?next=/admin"),
+    )]])
+    await update.message.reply_text(
+        "\u2699\ufe0f <b>Sozlamalar</b>\n\nPastdagi tugmani bosing \U0001F447",
+        parse_mode=ParseMode.HTML, reply_markup=keyboard,
+    )
+
+
 async def admin_setting_edit_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()

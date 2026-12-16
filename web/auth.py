@@ -18,11 +18,68 @@ import json as _json
 from common.config import BOT_TOKEN, DASH_PASS, DASH_USER, SESSION_COOKIE, SESSION_MAX_AGE, SESSION_SECRET
 from common.db import is_subscribed
 
-security = HTTPBasic()
+# MUHIM: bot/'dan import (boshqa web/ fayllaridagi bilan bir xil, izohi
+# o'sha yerda) - admin ro'yxati BITTA joyda (bot/helpers.py: is_admin())
+# qolishi uchun.
+from bot.helpers import is_admin
+
+# MUHIM: auto_error=False - shunsiz FastAPI Authorization sarlavhasi
+# bo'lmagan so'rovni (masalan Telegram Mini App ichidan, cookie orqali
+# keladigan so'rov) check_auth() ichiga YETIB BORMASDAN avtomatik 401 bilan
+# rad etardi. Endi Basic sarlavha bo'lmasa `credentials` shunchaki None
+# bo'ladi, check_auth() esa pastda admin Mini App cookie'sini tekshiradi -
+# oddiy brauzer orqali Basic auth bilan kirish ESKICHA, o'zgarishsiz ishlaydi.
+security = HTTPBasic(auto_error=False)
 
 _failed_attempts: dict = defaultdict(list)
 MAX_LOGIN_ATTEMPTS = 5
 BLOCK_SECONDS = 900
+
+# "Admin Mini App" sessiyasi - oddiy foydalanuvchi SESSION_COOKIE'dan
+# ATAYLAB ALOHIDA (boshqa cookie nomi + boshqa imzo namespace'i, "admin."
+# prefiksi) - admin BO'LMAGAN foydalanuvchining oddiy kabinet sessiyasi
+# hech qachon admin panelga kirish huquqi bermasligi uchun.
+ADMIN_SESSION_COOKIE = "tg_admin_session"
+ADMIN_SESSION_MAX_AGE = 12 * 3600  # 12 soat - oddiy foydalanuvchi sessiyasidan QISQAROQ (xavfsizlik).
+
+
+def create_admin_session_token(admin_uid: int) -> str:
+    payload = {"uid": int(admin_uid), "iat": int(time.time())}
+    raw = _json.dumps(payload, separators=(",", ":")).encode()
+    b64 = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    sig = hmac.new(SESSION_SECRET.encode(), ("admin." + b64).encode(), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def verify_admin_session_token(token: str):
+    try:
+        b64, sig = token.rsplit(".", 1)
+        expected = hmac.new(SESSION_SECRET.encode(), ("admin." + b64).encode(), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(sig, expected):
+            return None
+        pad = "=" * (-len(b64) % 4)
+        payload = _json.loads(base64.urlsafe_b64decode(b64 + pad))
+        if time.time() - payload.get("iat", 0) > ADMIN_SESSION_MAX_AGE:
+            return None
+        return payload
+    except Exception:
+        return None
+
+
+def get_current_admin_webapp_user(request: Request):
+    """Telegram Mini App orqali (initData tasdiqlangandan keyin) o'rnatilgan
+    admin cookie'sini tekshiradi. is_admin() HAR DOIM qayta tekshiriladi
+    (token yaratilgandan keyin admin ro'yxatidan chiqarilgan bo'lishi mumkin)."""
+    token = request.cookies.get(ADMIN_SESSION_COOKIE)
+    if not token:
+        return None
+    payload = verify_admin_session_token(token)
+    if not payload:
+        return None
+    uid = payload.get("uid")
+    if not uid or not is_admin(uid):
+        return None
+    return uid
 
 
 def _client_ip(request: Request) -> str:
@@ -38,16 +95,30 @@ def check_auth(request: Request, credentials: HTTPBasicCredentials = Depends(sec
     _failed_attempts[ip] = [t for t in _failed_attempts[ip] if now - t < BLOCK_SECONDS]
     if len(_failed_attempts[ip]) >= MAX_LOGIN_ATTEMPTS:
         raise HTTPException(status_code=429, detail="Juda ko'p noto'g'ri urinish. 15 daqiqadan keyin qayta urinib ko'ring.")
-    correct_user = secrets.compare_digest(credentials.username, DASH_USER)
-    correct_pass = secrets.compare_digest(credentials.password, DASH_PASS)
-    if not (correct_user and correct_pass):
+
+    if credentials is not None:
+        correct_user = secrets.compare_digest(credentials.username, DASH_USER)
+        correct_pass = secrets.compare_digest(credentials.password, DASH_PASS)
+        if correct_user and correct_pass:
+            return credentials.username
         _failed_attempts[ip].append(now)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Login yoki parol noto'g'ri",
             headers={"WWW-Authenticate": "Basic"},
         )
-    return credentials.username
+
+    # Basic auth sarlavhasi UMUMAN YO'Q (masalan Telegram Mini App ichidan
+    # kelgan so'rov) - admin Mini App cookie'sini tekshiramiz.
+    admin_uid = get_current_admin_webapp_user(request)
+    if admin_uid is not None:
+        return f"tg:{admin_uid}"
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Kirish kerak",
+        headers={"WWW-Authenticate": "Basic"},
+    )
 
 
 # db(), now_str(), safe_parse_dt(), get_setting(), is_subscribed(),
