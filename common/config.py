@@ -25,6 +25,13 @@ CHANNEL_USERNAME = os.getenv("CHANNEL_USERNAME", "")
 ADMIN_IDS = [int(x) for x in (os.getenv("ADMIN_IDS", "") or "").split(",") if x.strip().lstrip("-").isdigit()]
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "your_admin_username")
 BOT_USERNAME = os.getenv("BOT_USERNAME", "")
+# @BotFather'da /newapp orqali ro'yxatdan o'tkazilgan Mini App'ning qisqa
+# nomi (masalan "app") - shu bo'lsa, kanal postidagi "Uy egasi raqami"
+# tugmasi (https://t.me/BOT/SHORTNAME?startapp=...) ZERO-HOP ochiladi -
+# ya'ni bot chatiga sira kirmasdan, to'g'ridan-to'g'ri Mini App ochiladi
+# (Telegram'ning "Direct Link Mini Apps" imkoniyati). Bo'sh bo'lsa, eski
+# xatti-harakat (bot shaxsiy chatiga 1 qadamlik o'tish) saqlanadi.
+MINI_APP_SHORT_NAME = os.getenv("MINI_APP_SHORT_NAME", "")
 
 # ---- Veb-sayt ----
 DASHBOARD_URL = os.getenv("DASHBOARD_URL", "").rstrip("/")

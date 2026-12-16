@@ -118,50 +118,50 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
-async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, listing_id) -> None:
+async def evaluate_phone_reveal(user_id: int, listing_id, username: str = None, full_name: str = None) -> dict:
+    """"Uy egasi raqami" uchun YAGONA, Telegram-mustaqil qaror mantig'i -
+    HECH QANDAY Telegram xabar yuborilmaydi (faqat tekshiruvlar + baza yon
+    ta'sirlari: consume_free_view/consume_bonus_view/log_phone_reveal).
+    Shu orqali bot (reveal_phone_core(), pastda) VA web Mini App
+    (web/phone_miniapp.py: /webapp/launch-verify) BITTA manbadan - aynan
+    bir xil qoidalar bilan - ishlaydi, ikkinchi nusxa yozib mos kelmay
+    qolish xavfisiz.
+
+    MUHIM: upsert_user() BU YERDA chaqiriladi (avval start()da chaqirilgani
+    uchun reveal_phone_core() o'zi chaqirmasdi) - chunki Direct Link Mini
+    App orqali kelgan foydalanuvchi uchun bu ROSTDAN HAM botdagi BIRINCHI
+    harakat bo'lishi mumkin (/start hech qachon ishlamagan) - shunsiz
+    foydalanuvchi bazada mavjud emasligi sababli bepul ko'rish/ban/limit
+    tekshiruvlari noto'g'ri natija berardi.
+
+    Qaytaradi: {"status": "ok"|"banned"|"throttled"|"not_found"|"expired"|
+    "moderator_restricted"|"blocked_phone"|"need_limit", ...qo'shimcha
+    maydonlar status'ga qarab}."""
+    upsert_user(user_id, username, full_name)
     admin = is_admin(user_id)
 
     if is_banned(user_id):
-        await context.bot.send_message(user_id, "\u26a0\ufe0f Sizga botdan foydalanish cheklangan. Savollar bo'lsa, adminga murojaat qiling.")
-        return
+        return {"status": "banned"}
 
     # Ommaviy raqam yig'ishni (masalan, boshqa kanalga tarqatish uchun) real
     # vaqtda to'xtatish - admin/moderator bundan mustasno (ular ishi uchun
     # ko'p raqam ko'rishi kerak bo'lishi mumkin).
     if not admin and not is_staff(user_id) and is_auto_throttled(user_id):
-        await context.bot.send_message(
-            user_id,
-            "\u26a0\ufe0f Bugun juda ko'p raqam ko'rdingiz - xavfsizlik maqsadida vaqtincha to'xtatildi. "
-            "Ertaga davom etishingiz mumkin. Savol bo'lsa, adminga murojaat qiling.",
-        )
-        return
+        return {"status": "throttled"}
 
     listing = get_listing(listing_id) if listing_id else None
     if not listing or listing["status"] != "approved":
-        await context.bot.send_message(user_id, "\u26a0\ufe0f Kechirasiz, bu e'lon topilmadi yoki hali tasdiqlanmagan.", reply_markup=main_menu_keyboard(user_id))
-        return
+        return {"status": "not_found"}
 
     if listing.get("expired"):
-        await context.bot.send_message(user_id, "\u2705 Bu uy allaqachon topshirilgan (ijaraga berilgan).", reply_markup=main_menu_keyboard(user_id))
-        return
+        return {"status": "expired"}
 
     if is_moderator(user_id) and not admin and int(listing["user_id"]) != int(user_id):
-        await context.bot.send_message(
-            user_id,
-            "\u26a0\ufe0f Kechirasiz, bu e'lon raqamini siz ko'rolmaysiz \u2014 moderator sifatida faqat "
-            "o'zingiz joylagan e'lonlar bilan ishlay olasiz.",
-            reply_markup=main_menu_keyboard(user_id),
-        )
-        return
+        return {"status": "moderator_restricted"}
 
     blocked = get_blocked_phone(listing["telefon"])
     if blocked:
-        await context.bot.send_message(
-            user_id,
-            "\u26a0\ufe0f <b>Ehtiyot bo'ling!</b>\n\nBu raqam bo'yicha oldin shikoyat qayd etilgan.",
-            parse_mode=ParseMode.HTML, reply_markup=main_menu_keyboard(user_id),
-        )
-        return
+        return {"status": "blocked_phone"}
 
     active, expire = is_subscribed(user_id)
     if admin:
@@ -174,10 +174,88 @@ async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, li
 
     if not active and not has_free:
         log_paywall_hit(user_id, listing_id)
-        price = subscription_price()
-        days = subscription_days()
+        return {
+            "status": "need_limit",
+            "price": subscription_price(),
+            "days": subscription_days(),
+            "active_subscribers": count_active_subscribers(),
+        }
+
+    free_note_kind = None
+    free_left = None
+    if not active:
+        if has_bonus:
+            consume_bonus_view(user_id)
+            free_note_kind = "bonus"
+        else:
+            consume_free_view(user_id)
+            free_note_kind = "free"
+            free_left = max(user_free_limit(user_id) - user_free_used(user_id), 0)
+
+    log_phone_reveal(user_id, listing_id)
+    abuse_reason = None
+    if not admin and not is_staff(user_id):
+        abuse_reason = reveal_abuse_alert_reason(user_id)
+
+    username = listing.get("username") if not is_admin(listing["user_id"]) else None
+
+    return {
+        "status": "ok",
+        "listing": listing,
+        "phone": listing["telefon"],
+        "username": username,
+        "free_note_kind": free_note_kind,
+        "free_left": free_left,
+        "abuse_reason": abuse_reason,
+    }
+
+
+async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, listing_id) -> None:
+    result = await evaluate_phone_reveal(user_id, listing_id)
+    status = result["status"]
+
+    if status == "banned":
+        await context.bot.send_message(user_id, "\u26a0\ufe0f Sizga botdan foydalanish cheklangan. Savollar bo'lsa, adminga murojaat qiling.")
+        return
+
+    if status == "throttled":
+        await context.bot.send_message(
+            user_id,
+            "\u26a0\ufe0f Bugun juda ko'p raqam ko'rdingiz - xavfsizlik maqsadida vaqtincha to'xtatildi. "
+            "Ertaga davom etishingiz mumkin. Savol bo'lsa, adminga murojaat qiling.",
+        )
+        return
+
+    if status == "not_found":
+        await context.bot.send_message(user_id, "\u26a0\ufe0f Kechirasiz, bu e'lon topilmadi yoki hali tasdiqlanmagan.", reply_markup=main_menu_keyboard(user_id))
+        return
+
+    if status == "expired":
+        await context.bot.send_message(user_id, "\u2705 Bu uy allaqachon topshirilgan (ijaraga berilgan).", reply_markup=main_menu_keyboard(user_id))
+        return
+
+    if status == "moderator_restricted":
+        await context.bot.send_message(
+            user_id,
+            "\u26a0\ufe0f Kechirasiz, bu e'lon raqamini siz ko'rolmaysiz \u2014 moderator sifatida faqat "
+            "o'zingiz joylagan e'lonlar bilan ishlay olasiz.",
+            reply_markup=main_menu_keyboard(user_id),
+        )
+        return
+
+    if status == "blocked_phone":
+        await context.bot.send_message(
+            user_id,
+            "\u26a0\ufe0f <b>Ehtiyot bo'ling!</b>\n\nBu raqam bo'yicha oldin shikoyat qayd etilgan.",
+            parse_mode=ParseMode.HTML, reply_markup=main_menu_keyboard(user_id),
+        )
+        return
+
+    if status == "need_limit":
+        price = result["price"]
+        days = result["days"]
         per_day = max(price // days, 0)
-        active_count = count_active_subscribers()
+        active_count = result["active_subscribers"]
         social_proof_line = f"\u2705 {active_count}+ kishi hozir foydalanmoqda\n" if active_count >= 10 else ""
         text = (
             "\U0001F513 <b>Bepul ko'rishlaringiz tugadi</b>\n\n"
@@ -192,40 +270,34 @@ async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, li
         await context.bot.send_message(user_id, text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
         return
 
+    # status == "ok"
+    listing = result["listing"]
     free_note = ""
-    if not active:
-        if has_bonus:
-            consume_bonus_view(user_id)
-            free_note = "\n\n<i>\U0001F3B0 Bu \u2014 Omad g'ildiragidan yutgan bepul ko'rishingiz edi.</i>"
-        else:
-            consume_free_view(user_id)
-            left = user_free_limit(user_id) - user_free_used(user_id)
-            free_note = f"\n\n<i>\U0001F381 Bu \u2014 sizning bepul ko'rishingiz. Yana {max(left,0)} ta bepul ko'rishingiz qoldi.</i>"
+    if result["free_note_kind"] == "bonus":
+        free_note = "\n\n<i>\U0001F3B0 Bu \u2014 Omad g'ildiragidan yutgan bepul ko'rishingiz edi.</i>"
+    elif result["free_note_kind"] == "free":
+        free_note = f"\n\n<i>\U0001F381 Bu \u2014 sizning bepul ko'rishingiz. Yana {result['free_left']} ta bepul ko'rishingiz qoldi.</i>"
 
-    log_phone_reveal(user_id, listing_id)
-    if not admin and not is_staff(user_id):
-        abuse_reason = reveal_abuse_alert_reason(user_id)
-        if abuse_reason:
-            for admin_id in ADMIN_IDS:
-                try:
-                    await context.bot.send_message(
-                        admin_id,
-                        f"\U0001F6A8 <b>Shubhali faollik</b>: user_id {user_id} — {esc(abuse_reason)}.\n"
-                        "\U0001F4CA Batafsil: admin panel → «Xavfli foydalanuvchilar».",
-                        parse_mode=ParseMode.HTML,
-                    )
-                except Exception:
-                    logger.exception("Adminga (%s) shubhali faollik xabarini yuborib bo'lmadi", admin_id)
+    if result["abuse_reason"]:
+        for admin_id in ADMIN_IDS:
+            try:
+                await context.bot.send_message(
+                    admin_id,
+                    f"\U0001F6A8 <b>Shubhali faollik</b>: user_id {user_id} \u2014 {esc(result['abuse_reason'])}.\n"
+                    "\U0001F4CA Batafsil: admin panel \u2192 \u00abXavfli foydalanuvchilar\u00bb.",
+                    parse_mode=ParseMode.HTML,
+                )
+            except Exception:
+                logger.exception("Adminga (%s) shubhali faollik xabarini yuborib bo'lmadi", admin_id)
 
-    # MUHIM: kanaldagi "Uy egasi raqami" tugmasi -> chuqur-havola -> shu
-    # yerga olib keladi. Telegram API cheklovi tufayli (web_app tugmasi
-    # FAQAT shaxsiy chatda ishlaydi, kanal postida EMAS) kamida shu bitta
-    # qadam (botning shaxsiy chatiga o'tish) SHART - bundan qochib bo'lmaydi.
-    # Lekin shu chatning ICHIDA endi faqat BITTA, aniq tugma bor (avvalgidek
-    # alohida matn + "chiroyli ko'rish" tugmasi ikkita qadam emas) - shunday
-    # qilib foydalanuvchi uchun "bosdim -> ochildi" tezligiga eng yaqin
-    # tajriba. Mini App ochilmay qolgan holatlar uchun (masalan tarmoq
-    # muammosi) pastda kichik tel: zaxira havolasi qoldirilgan.
+    # MUHIM: kanaldagi "Uy egasi raqami" tugmasi endi (MINI_APP_SHORT_NAME
+    # sozlangan bo'lsa) Direct Link Mini App orqali bu yergacha SIRA
+    # kelmaydi - to'g'ridan-to'g'ri /webapp/launch'ga tushadi (bot chatini
+    # chetlab o'tib). Bu yerga endi FAQAT: (1) eski chuqur-havola
+    # (MINI_APP_SHORT_NAME sozlanmagan holatlar uchun zaxira), yoki
+    # (2) foydalanuvchi botning o'zida biror joydan shu funksiyani
+    # chaqirsa kiradi - ikkala holatda ham 1 qadamlik hop SHART (web_app
+    # tugmasi faqat shaxsiy chatda ishlaydi).
     if DASHBOARD_URL and DASHBOARD_URL.startswith("https://"):
         token = create_phone_reveal_token(listing_id, user_id)
         keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
@@ -361,7 +433,7 @@ async def text_menu_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif text == BTN_SUBSCRIBERS and admin:
         await show_subscribers(update, context, 0)
     elif text == BTN_SETTINGS and admin:
-        await show_settings_menu(update, context)
+        await show_settings_menu_or_app(update, context)
     elif text == BTN_PENDING and staff:
         await show_pending(update, context)
     elif text == BTN_BLOCKED and admin:
