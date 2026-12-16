@@ -213,22 +213,33 @@ async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, li
                 except Exception:
                     logger.exception("Adminga (%s) shubhali faollik xabarini yuborib bo'lmadi", admin_id)
 
-    # MUHIM: Mini App tugmasi QO'SHIMCHA (ixtiyoriy chiroy) - asosiy matn
-    # xabari (tel: havola bilan) O'ZGARISHSIZ qoladi, shunchaki pastda
-    # yana bitta chiroyli ko'rinish variantini taklif qiladi. web_app
-    # tugmasi FAQAT shaxsiy chatda ishlaydi - bu yerga reveal_phone_core()
-    # har doim shaxsiy chatdan (deep-link yoki callback orqali) kirib
-    # keladi, shuning uchun bemalol ishlatish mumkin.
-    keyboard = None
+    # MUHIM: kanaldagi "Uy egasi raqami" tugmasi -> chuqur-havola -> shu
+    # yerga olib keladi. Telegram API cheklovi tufayli (web_app tugmasi
+    # FAQAT shaxsiy chatda ishlaydi, kanal postida EMAS) kamida shu bitta
+    # qadam (botning shaxsiy chatiga o'tish) SHART - bundan qochib bo'lmaydi.
+    # Lekin shu chatning ICHIDA endi faqat BITTA, aniq tugma bor (avvalgidek
+    # alohida matn + "chiroyli ko'rish" tugmasi ikkita qadam emas) - shunday
+    # qilib foydalanuvchi uchun "bosdim -> ochildi" tezligiga eng yaqin
+    # tajriba. Mini App ochilmay qolgan holatlar uchun (masalan tarmoq
+    # muammosi) pastda kichik tel: zaxira havolasi qoldirilgan.
     if DASHBOARD_URL and DASHBOARD_URL.startswith("https://"):
         token = create_phone_reveal_token(listing_id, user_id)
         keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
-            "✨ Chiroyli ko'rinishda ochish",
+            "\U0001F4DE Raqamni ko'rish",
             web_app=WebAppInfo(url=f"{DASHBOARD_URL}/webapp/raqam?token={token}"),
         )]])
+        phone = listing["telefon"]
+        text = (
+            "\U0001F4DE <b>Raqam tayyor!</b>\n\nPastdagi tugmani bosing \U0001F447"
+            + free_note
+            + f"\n\n<i>(Ilova ochilmasa: <a href=\"tel:{phone}\">{esc(phone)}</a>)</i>"
+        )
+    else:
+        keyboard = None
+        text = phone_reveal_text(listing) + free_note
 
     await context.bot.send_message(
-        user_id, phone_reveal_text(listing) + free_note, parse_mode=ParseMode.HTML,
+        user_id, text, parse_mode=ParseMode.HTML,
         disable_web_page_preview=True, reply_markup=keyboard,
     )
 
