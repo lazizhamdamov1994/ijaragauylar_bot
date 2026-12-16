@@ -311,6 +311,23 @@ ADMIN_HTML = """<!DOCTYPE html>
   table.visit-table tbody tr { transition: background .15s var(--ease); }
   table.visit-table tbody tr:hover { background: rgba(255,59,92,.045); }
   table.visit-table tr:last-child td { border-bottom: none; }
+  /* Uzun ism/username tufayli jadval kengayib ketmasligi uchun: bu jadvallarda
+     ustunlarga aniq o'lcham berilib, sig'maydigan matn "..." bilan qirqiladi. */
+  #leads-table, #moderators-table, #subscribers-table { table-layout: fixed; }
+  #leads-table td, #leads-table th, #moderators-table td, #moderators-table th,
+  #subscribers-table td, #subscribers-table th { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #leads-table th:nth-child(1), #leads-table td:nth-child(1) { width: 34px; }
+  #leads-table th:nth-child(2), #leads-table td:nth-child(2) { width: 24%; white-space: normal; }
+  #leads-table th:nth-child(3), #leads-table td:nth-child(3) { width: 100px; }
+  #leads-table th:nth-child(4), #leads-table td:nth-child(4) { width: 90px; }
+  #leads-table th:nth-child(5), #leads-table td:nth-child(5) { width: 100px; }
+  #leads-table th:nth-child(6), #leads-table td:nth-child(6) { width: 140px; overflow: visible; }
+  #leads-table th:nth-child(7), #leads-table td:nth-child(7) { width: 160px; overflow: visible; }
+  #moderators-table th:nth-child(1), #moderators-table td:nth-child(1) { width: 24%; white-space: normal; }
+  #moderators-table th:nth-child(6), #moderators-table td:nth-child(6) { width: 110px; }
+  #moderators-table th:nth-child(7), #moderators-table td:nth-child(7) { width: 150px; overflow: visible; }
+  #subscribers-table th:nth-child(1), #subscribers-table td:nth-child(1) { width: 26%; white-space: normal; }
+  #subscribers-table th:nth-child(5), #subscribers-table td:nth-child(5) { width: 120px; overflow: visible; }
   .device-chip { padding: 3px 10px; border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; }
   .device-chip.Mobil { background: #E8F1FE; color: #2563EB; }
   .device-chip.Kompyuter { background: #E7F6EC; color: #16A34A; }
