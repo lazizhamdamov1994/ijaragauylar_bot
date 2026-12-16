@@ -281,6 +281,17 @@ ADMIN_HTML = """<!DOCTYPE html>
   .toggle-btn.on { background: linear-gradient(135deg, #22C55E, #16A34A); }
   .toggle-btn::after { content: ''; position: absolute; top: 2.5px; left: 2.5px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .2s var(--ease); }
   .toggle-btn.on::after { left: 21.5px; }
+  /* Sozlamalar guruhlari (yopiladigan bo'limlar) - 26 ta sozlama bitta
+     uzun ro'yxatda emas, mavzu bo'yicha yig'ilgan holda ko'rinadi. */
+  .settings-group { border: 1px solid var(--line); border-radius: var(--radius-lg); margin-bottom: 12px; overflow: hidden; }
+  .settings-group summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; font-weight: 800; font-size: 14px; background: var(--bg); user-select: none; }
+  .settings-group summary::-webkit-details-marker { display: none; }
+  .settings-group summary .sg-count { font-size: 11.5px; font-weight: 700; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 10px; }
+  .settings-group summary .sg-arrow { color: var(--muted); font-size: 12px; transition: transform .2s var(--ease); margin-left: auto; }
+  .settings-group[open] summary .sg-arrow { transform: rotate(90deg); }
+  .settings-group .settings-group-body { padding: 10px 14px 14px; }
+  .settings-group .settings-card { margin-bottom: 8px; }
+  .settings-group .settings-card:last-child { margin-bottom: 0; }
   .modal-overlay { position: fixed; inset: 0; background: rgba(16,24,38,.55); backdrop-filter: blur(2px); z-index: 500; display: flex; align-items: center; justify-content: center; padding: 18px; animation: fadein .18s var(--ease); }
   .modal-box { background: #fff; border-radius: var(--radius-lg); padding: 24px; max-width: 440px; width: 100%; max-height: 86vh; overflow-y: auto; box-shadow: var(--shadow-md); animation: modalpop .2s var(--ease); }
   @keyframes modalpop { from { opacity: 0; transform: scale(.96) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
@@ -1207,18 +1218,40 @@ async function loadSettings() {
   const res = await fetch('/api/admin/settings');
   const rows = await res.json();
   const el = document.getElementById('settings-list');
-  el.innerHTML = rows.map(s => `
-    <div class="settings-card">
-      <div>
-        <div class="sc-label">${s.label}</div>
-        ${s.hint ? `<div class="sc-hint">${s.hint}</div>` : ''}
+
+  // Guruhlarga ajratish - API qaytargan tartibni saqlab (bot/constants.py:
+  // SETTINGS_FIELDS'dagi GROUP_ORDER bilan bir xil ketma-ketlik).
+  const groups = [];
+  const byGroup = {};
+  rows.forEach(s => {
+    const g = s.group || 'Boshqa';
+    if (!byGroup[g]) { byGroup[g] = []; groups.push(g); }
+    byGroup[g].push(s);
+  });
+
+  el.innerHTML = groups.map((g, i) => `
+    <details class="settings-group" ${i === 0 ? 'open' : ''}>
+      <summary>
+        <span>${g}</span>
+        <span class="sg-count">${byGroup[g].length} ta sozlama</span>
+        <span class="sg-arrow">▶</span>
+      </summary>
+      <div class="settings-group-body">
+        ${byGroup[g].map(s => `
+          <div class="settings-card">
+            <div>
+              <div class="sc-label">${s.label}</div>
+              ${s.hint ? `<div class="sc-hint">${s.hint}</div>` : ''}
+            </div>
+            <div class="sc-value">
+              ${s.kind === 'bool'
+                ? `<button class="toggle-btn ${s.value === '1' ? 'on' : ''}" onclick="toggleBoolSetting('${s.key}', this)"></button>`
+                : `<b>${s.value}</b><button class="btn btn-secondary" style="padding:6px 12px;font-size:12px;" onclick="editSetting('${s.key}', '${s.value}')">Tahrirlash</button>`}
+            </div>
+          </div>
+        `).join('')}
       </div>
-      <div class="sc-value">
-        ${s.kind === 'bool'
-          ? `<button class="toggle-btn ${s.value === '1' ? 'on' : ''}" onclick="toggleBoolSetting('${s.key}', this)"></button>`
-          : `<b>${s.value}</b><button class="btn btn-secondary" style="padding:6px 12px;font-size:12px;" onclick="editSetting('${s.key}', '${s.value}')">Tahrirlash</button>`}
-      </div>
-    </div>
+    </details>
   `).join('');
 }
 async function toggleBoolSetting(key, btn) {

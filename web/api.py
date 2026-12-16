@@ -809,7 +809,14 @@ def api_admin_user_search(q: str = Query(...), user: str = Depends(check_auth)):
 @router.get("/api/admin/settings")
 def api_admin_get_settings(user: str = Depends(check_auth)):
     return [
-        {"key": key, "label": meta["label"], "kind": meta["kind"], "hint": meta.get("hint", ""), "value": get_setting(key)}
+        {
+            "key": key,
+            "label": meta["label"],
+            "kind": meta["kind"],
+            "hint": meta.get("hint", ""),
+            "group": meta.get("group", "Boshqa"),
+            "value": get_setting(key),
+        }
         for key, meta in SETTINGS_FIELDS.items()
     ]
 

@@ -126,111 +126,131 @@ STEPS = [
 ]
 TOTAL_DISPLAY_STEPS = 10
 
+# Har bir sozlama "group"ga ega - admin panelda (web/admin_page.py) shu
+# guruh bo'yicha yig'ilgan, yopiladigan (collapsible) bo'limlarda
+# ko'rsatiladi, aks holda 26 ta sozlama bitta uzun ro'yxatda chalkash bo'lib
+# ketadi. Guruh nomlari va tartibi shu yerda belgilanadi (GROUP_ORDER),
+# JS esa shunchaki shu tartibda chiqaradi.
+GROUP_ORDER = [
+    "\U0001F4B0 Narxlar va to'lovlar",
+    "\U0001F381 Bepul ko'rish tizimi",
+    "\U0001F916 AI yordamchi",
+    "\U0001F4E2 Reklama va qayta joylash",
+    "\U0001F393 Talabalar guruhi",
+    "\U0001F6A8 Xavfsizlik va moderatsiya",
+]
+
 SETTINGS_FIELDS = {
-    "listing_price": {"label": "\U0001F4B0 E'lon narxi", "hint": "Yangi narxni FAQAT raqamda yozing (so'mda). Masalan: 20000", "kind": "int"},
-    "subscription_price": {"label": "\U0001F4B3 Obuna narxi (oylik)", "hint": "Yangi narxni FAQAT raqamda yozing (so'mda). Masalan: 20000", "kind": "int"},
-    "subscription_days": {"label": "\U0001F4C5 Obuna necha kun", "hint": "Kunlar sonini yozing. Masalan: 30", "kind": "int"},
-    "card_number": {"label": "\U0001F4B3 Karta raqami", "hint": "16 xonali karta raqamini yozing (bo'shliq bilan yoki bo'shliqsiz).", "kind": "card"},
-    "subscriber_discount_percent": {"label": "\U0001F3AF Obunachi uchun e'lon chegirmasi (%)", "hint": "0 dan 100 gacha son yozing. Masalan: 25", "kind": "percent"},
-    "free_views_enabled": {"label": "\U0001F381 Bepul ko'rish tizimi", "kind": "bool"},
-    "free_views_count": {"label": "\U0001F381 Bepul ko'rish soni (yangi foydalanuvchi)", "hint": "Son yozing. Masalan: 2", "kind": "int"},
-    "promote_limit_interval_hours": {
-        "label": "\U0001F4E2 Limit reklama posti oralig'i (soat)",
-        "hint": "Necha soatda bir marta kanalga «Limit» haqida reklama posti joylanishini yozing. Masalan: 2",
-        "kind": "int",
-    },
-    "paid_repost_interval_hours": {
-        "label": "\U0001F501 Pullik e'lonlarni qayta joylash oralig'i (soat)",
-        "hint": "Pullik e'lonlar necha soatda bir marta kanalga qayta joylanishini yozing. Masalan: 3",
-        "kind": "int",
-    },
+    "listing_price": {"label": "\U0001F4B0 E'lon narxi", "hint": "Yangi narxni FAQAT raqamda yozing (so'mda). Masalan: 20000", "kind": "int", "group": GROUP_ORDER[0]},
+    "subscription_price": {"label": "\U0001F4B3 Obuna narxi (oylik)", "hint": "Yangi narxni FAQAT raqamda yozing (so'mda). Masalan: 20000", "kind": "int", "group": GROUP_ORDER[0]},
+    "subscription_days": {"label": "\U0001F4C5 Obuna necha kun", "hint": "Kunlar sonini yozing. Masalan: 30", "kind": "int", "group": GROUP_ORDER[0]},
+    "card_number": {"label": "\U0001F4B3 Karta raqami", "hint": "16 xonali karta raqamini yozing (bo'shliq bilan yoki bo'shliqsiz) - foydalanuvchilar \"Limit\"/e'lon uchun to'lov qilganda shu raqamga pul yuborishadi.", "kind": "card", "group": GROUP_ORDER[0]},
+    "subscriber_discount_percent": {"label": "\U0001F3AF Obunachi uchun e'lon chegirmasi (%)", "hint": "Faol \"Limit\"i bor foydalanuvchi e'lon joylaganda narxga shuncha % chegirma beriladi. 0 dan 100 gacha son yozing. Masalan: 25", "kind": "percent", "group": GROUP_ORDER[0]},
     "usd_to_som_rate": {
         "label": "\U0001F4B1 Dollar kursi (so'mda)",
         "hint": "1 dollar (yoki y.e.) necha so'm ekanini yozing - saytda «Eng arzon/qimmat» saralashda $ va so'm narxlarni solishtirish uchun ishlatiladi. Masalan: 12700",
-        "kind": "int",
+        "kind": "int", "group": GROUP_ORDER[0],
     },
+    "free_views_enabled": {
+        "label": "\U0001F381 Bepul ko'rish tizimi",
+        "hint": "YONIQ bo'lsa, yangi foydalanuvchiga \"Limit\"i bo'lmasa ham pastdagi sonigacha BEPUL \"Uy egasi raqami\" ko'rish imkoni beriladi (foydalanuvchini botga jalb qilish uchun).",
+        "kind": "bool", "group": GROUP_ORDER[1],
+    },
+    "free_views_count": {"label": "\U0001F381 Bepul ko'rish soni (yangi foydalanuvchi)", "hint": "Son yozing. Masalan: 2", "kind": "int", "group": GROUP_ORDER[1]},
     "ai_features_enabled": {
         "label": "\U0001F916 AI yordamchi funksiyalar",
-        "kind": "bool",
+        "hint": "Bosh kalit: O'CHIQ bo'lsa, pastdagi barcha AI sozlamalari (avtomatik tasdiqlash, firibgarlik/chek tekshiruvi, bozor tahlili) butunlay ishlamaydi va xarajat chiqmaydi.",
+        "kind": "bool", "group": GROUP_ORDER[2],
     },
     "ai_auto_approve_free_listings": {
         "label": "\U0001F916 Bepul e'lonlarni AI avtomatik tasdiqlasin",
-        "kind": "bool",
+        "hint": "Yoqilsa, pullik bo'lmagan (bepul) e'lonlarni AI matn/rasmini tekshirib, shubha topmasa - admin kutmasdan darhol kanalga joylanadi.",
+        "kind": "bool", "group": GROUP_ORDER[2],
     },
     "ai_auto_approve_paid_listings": {
         "label": "\U0001F916 Pullik e'lonlarni AI avtomatik tasdiqlasin (chek mos kelsa)",
         "hint": "Yoqilsa, pullik e'lon uchun yuborilgan chek AI tomonidan summaga mos deb topilsa va boshqa foydalanuvchida ishlatilmagan bo'lsa - admin kutmasdan darhol kanalga joylanadi.",
-        "kind": "bool",
+        "kind": "bool", "group": GROUP_ORDER[2],
     },
     "ai_scam_extra_guidance": {
         "label": "\U0001F9E0 AI firibgarlik skriningiga qo'shimcha ko'rsatma",
         "hint": "Haftalik \"AI aniqlik tahlili\" xabarida AI o'zi tavsiya bergan qo'shimcha ko'rsatmani shu yerga ko'chiring - darhol kuchga kiradi. Bo'sh qoldirish mumkin.",
-        "kind": "text_long",
+        "kind": "text_long", "group": GROUP_ORDER[2],
     },
     "ai_receipt_extra_guidance": {
         "label": "\U0001F9E0 AI chek tekshiruviga qo'shimcha ko'rsatma",
         "hint": "AI turli bank/ilova (Click, Payme, Uzcard, Humo, bank ilovalari) formatidagi cheklarni noto'g'ri \"mos emas\" deb belgilasa, shu yerga tushuntirish yozing. Admin AI shubha bildirgan chekni baribir tasdiqlasa - bu maydon AVTOMATIK ravishda to'ldiriladi (qo'lda o'chirish/tahrirlash mumkin).",
-        "kind": "text_long",
+        "kind": "text_long", "group": GROUP_ORDER[2],
     },
-    "listing_auto_delete_days": {
-        "label": "\U0001F5D1 E'lonlarni avtomatik o'chirish muddati (kun)",
-        "hint": "Egasi shu necha kun davomida \"hali bo'shmi?\" so'roviga javob bermasa (tasdiqlamasa), e'lon kanal/bazadan BUTUNLAY o'chiriladi (server joyini tejash uchun). Masalan: 30",
-        "kind": "int",
+    "promote_limit_interval_hours": {
+        "label": "\U0001F4E2 Limit reklama posti oralig'i (soat)",
+        "hint": "Necha soatda bir marta kanalga «Limit» haqida reklama posti joylanishini yozing. Masalan: 2",
+        "kind": "int", "group": GROUP_ORDER[3],
     },
-    "student_group_id": {
-        "label": "\U0001F393 Talabalar guruhi - Telegram ID",
-        "hint": "Guruhni yarating, botni admin qiling, so'ng guruh ID'sini shu yerga yozing (masalan: -1001234567890). Bo'sh bo'lsa - talabalar uchun e'lonlar guruhga joylanmaydi.",
-        "kind": "text",
-    },
-    "student_group_invite_link": {
-        "label": "\U0001F393 Talabalar guruhi - taklif havolasi",
-        "hint": "Guruhga qo'shilish havolasi (masalan: https://t.me/+AbCdEf...) - asosiy kanaldagi reklama postida ishlatiladi.",
-        "kind": "text",
-    },
-    "student_group_promo_interval_hours": {
-        "label": "\U0001F393 Talabalar guruhi - reklama oralig'i (soat)",
-        "hint": "Asosiy kanalga guruhga taklif qiluvchi post necha soatda bir marta joylanishi. Masalan: 2",
-        "kind": "int",
-    },
-    "student_group_post_cooldown_minutes": {
-        "label": "\U0001F393 Talabalar guruhi - e'lonlar orasidagi kutish (daqiqa)",
-        "hint": "Bitta foydalanuvchi ketma-ket nechta daqiqada FAQAT bitta e'lon joylay oladi (spam/firibgarlikdan himoya). Masalan: 15",
-        "kind": "int",
-    },
-    "student_group_subscription_price": {
-        "label": "\U0001F393 Talabalar guruhi - yozish huquqi narxi (so'm)",
-        "hint": "Guruhga TO'G'RIDAN-TO'G'RI yozish huquqi uchun OYLIK to'lov (umumiy Limit narxidan ALOHIDA, odatda ancha arzonroq). Masalan: 10000",
-        "kind": "int",
-    },
-    "student_group_subscription_days": {
-        "label": "\U0001F393 Talabalar guruhi - yozish huquqi muddati (kun)",
-        "hint": "To'lov tasdiqlangandan keyin necha kunga yozish huquqi ochiladi. Masalan: 30",
-        "kind": "int",
-    },
-    "student_group_paid_required": {
-        "label": "\U0001F393 Talabalar guruhi - yozish PULLIKmi?",
-        "hint": "YONIQ bo'lsa - faqat yozish huquqini sotib olganlar guruhga yoza oladi. O'CHIQ bo'lsa - HAMMA bepul yoza oladi (odamlar tizimga o'rganguncha vaqtincha o'chirib qo'yish uchun), lekin matn/makler-haqi tekshiruvlari va 15 daqiqalik kutish baribir ishlaydi.",
-        "kind": "bool",
-    },
-    "auto_ban_report_threshold": {
-        "label": "\U0001F6A8 Avtomatik bloklash - necha xil shikoyatdan keyin",
-        "hint": "Bitta e'lon ustidan shuncha XIL foydalanuvchidan shikoyat tushsa, bot e'lon egasini AVTOMATIK bloklaydi. Masalan: 5",
-        "kind": "int",
-    },
-    "trusted_vouch_threshold": {
-        "label": "✅ Ishonchli deb belgilash - necha xil ovozdan keyin",
-        "hint": "Talabalar guruhidagi bitta e'lon shuncha XIL foydalanuvchidan «✅ Ishonchli» ovoz olsa, e'lon EGASI doimiy «ishonchli e'lon beruvchi» ro'yxatiga qo'shiladi (admin panelda ko'rinadi). Masalan: 5",
-        "kind": "int",
+    "paid_repost_interval_hours": {
+        "label": "\U0001F501 Pullik e'lonlarni qayta joylash oralig'i (soat)",
+        "hint": "Pullik e'lonlar necha soatda bir marta kanalga qayta joylanishini yozing. Masalan: 3",
+        "kind": "int", "group": GROUP_ORDER[3],
     },
     "listing_boost_offer_enabled": {
         "label": "\U0001F680 «TOP'ga ko'tarish» taklifi",
         "hint": "Yoqilsa, bepul joylangan har bir e'lon egasiga kanalga joylangandan keyin uni pullik TOP aylanishiga ko'tarish taklifi yuboriladi (narxi «E'lon narxi» sozlamasi bilan bir xil).",
-        "kind": "bool",
+        "kind": "bool", "group": GROUP_ORDER[3],
+    },
+    "student_group_id": {
+        "label": "\U0001F393 Talabalar guruhi - Telegram ID",
+        "hint": "Guruhni yarating, botni admin qiling, so'ng guruh ID'sini shu yerga yozing (masalan: -1001234567890). Bo'sh bo'lsa - talabalar uchun e'lonlar guruhga joylanmaydi.",
+        "kind": "text", "group": GROUP_ORDER[4],
+    },
+    "student_group_invite_link": {
+        "label": "\U0001F393 Talabalar guruhi - taklif havolasi",
+        "hint": "Guruhga qo'shilish havolasi (masalan: https://t.me/+AbCdEf...) - asosiy kanaldagi reklama postida ishlatiladi.",
+        "kind": "text", "group": GROUP_ORDER[4],
+    },
+    "student_group_promo_interval_hours": {
+        "label": "\U0001F393 Talabalar guruhi - reklama oralig'i (soat)",
+        "hint": "Asosiy kanalga guruhga taklif qiluvchi post necha soatda bir marta joylanishi. Masalan: 2",
+        "kind": "int", "group": GROUP_ORDER[4],
+    },
+    "student_group_post_cooldown_minutes": {
+        "label": "\U0001F393 Talabalar guruhi - e'lonlar orasidagi kutish (daqiqa)",
+        "hint": "Bitta foydalanuvchi ketma-ket nechta daqiqada FAQAT bitta e'lon joylay oladi (spam/firibgarlikdan himoya). Masalan: 15",
+        "kind": "int", "group": GROUP_ORDER[4],
+    },
+    "student_group_subscription_price": {
+        "label": "\U0001F393 Talabalar guruhi - yozish huquqi narxi (so'm)",
+        "hint": "Guruhga TO'G'RIDAN-TO'G'RI yozish huquqi uchun OYLIK to'lov (umumiy Limit narxidan ALOHIDA, odatda ancha arzonroq). Masalan: 10000",
+        "kind": "int", "group": GROUP_ORDER[4],
+    },
+    "student_group_subscription_days": {
+        "label": "\U0001F393 Talabalar guruhi - yozish huquqi muddati (kun)",
+        "hint": "To'lov tasdiqlangandan keyin necha kunga yozish huquqi ochiladi. Masalan: 30",
+        "kind": "int", "group": GROUP_ORDER[4],
+    },
+    "student_group_paid_required": {
+        "label": "\U0001F393 Talabalar guruhi - yozish PULLIKmi?",
+        "hint": "YONIQ bo'lsa - faqat yozish huquqini sotib olganlar guruhga yoza oladi. O'CHIQ bo'lsa - HAMMA bepul yoza oladi (odamlar tizimga o'rganguncha vaqtincha o'chirib qo'yish uchun), lekin matn/makler-haqi tekshiruvlari va 15 daqiqalik kutish baribir ishlaydi.",
+        "kind": "bool", "group": GROUP_ORDER[4],
+    },
+    "auto_ban_report_threshold": {
+        "label": "\U0001F6A8 Avtomatik bloklash - necha xil shikoyatdan keyin",
+        "hint": "Bitta e'lon ustidan shuncha XIL foydalanuvchidan shikoyat tushsa, bot e'lon egasini AVTOMATIK bloklaydi. Masalan: 5",
+        "kind": "int", "group": GROUP_ORDER[5],
+    },
+    "trusted_vouch_threshold": {
+        "label": "✅ Ishonchli deb belgilash - necha xil ovozdan keyin",
+        "hint": "Talabalar guruhidagi bitta e'lon shuncha XIL foydalanuvchidan «✅ Ishonchli» ovoz olsa, e'lon EGASI doimiy «ishonchli e'lon beruvchi» ro'yxatiga qo'shiladi (admin panelda ko'rinadi). Masalan: 5",
+        "kind": "int", "group": GROUP_ORDER[5],
     },
     "fraud_auto_throttle_daily_reveals": {
         "label": "\U0001F6A8 Kunlik raqam ko'rish - avtomatik to'xtatish chegarasi",
         "hint": "Bitta foydalanuvchi bir kunda shuncha martadan ko'p «Uy egasi raqami» ko'rsa - u kunning qolgan qismida vaqtincha to'xtatiladi (ertasi kuni o'zi tiklanadi) va admin darhol xabar oladi. Ommaviy raqam yig'ish (masalan boshqa kanalga tarqatish uchun)ni real vaqtda to'xtatish uchun. 0 = o'chirish.",
-        "kind": "int",
+        "kind": "int", "group": GROUP_ORDER[5],
+    },
+    "listing_auto_delete_days": {
+        "label": "\U0001F5D1 E'lonlarni avtomatik o'chirish muddati (kun)",
+        "hint": "Egasi shu necha kun davomida \"hali bo'shmi?\" so'roviga javob bermasa (tasdiqlamasa), e'lon kanal/bazadan BUTUNLAY o'chiriladi (server joyini tejash uchun). Masalan: 30",
+        "kind": "int", "group": GROUP_ORDER[5],
     },
 }
 
