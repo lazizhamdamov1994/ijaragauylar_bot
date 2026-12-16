@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse
 from bot.db import get_listing
 from bot.helpers import is_admin
 from common.mini_app_auth import verify_phone_reveal_token
-from web.render import CSS_VERSION, esc_html
+from web.render import CSS_VERSION, esc_html, webapp_chrome_html
 
 router = APIRouter()
 
@@ -29,7 +29,6 @@ def _shell(body: str) -> str:
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Uy egasi raqami</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/site.css?v={CSS_VERSION}">
@@ -40,13 +39,8 @@ def _shell(body: str) -> str:
   box-shadow:var(--shadow-lg);padding:28px 24px;text-align:center;}}
 </style></head>
 <body>
+{webapp_chrome_html()}
 {body}
-<script>
-if (window.Telegram && window.Telegram.WebApp) {{
-  Telegram.WebApp.ready();
-  Telegram.WebApp.expand();
-}}
-</script>
 </body></html>"""
 
 

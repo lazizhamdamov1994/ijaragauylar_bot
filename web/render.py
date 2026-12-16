@@ -542,6 +542,34 @@ def render_head(title: str, description: str, canonical_path: str, og_image: str
 <link rel="stylesheet" href="/static/site.css?v={CSS_VERSION}">"""
 
 
+def webapp_chrome_html() -> str:
+    """Telegram Mini App (WebApp) ichida ochilgan har qanday sahifaga
+    qo'shiladigan umumiy "qobiq": WebApp SDK'ni yuklaydi va FAQAT haqiqatan
+    Telegram ichida (window.Telegram.WebApp.initData mavjud bo'lsa) ishga
+    tushadi - oddiy brauzerda sahifa butunlay o'zgarishsiz qoladi (bitta
+    kichik <script> tegi tashqari, u hech narsa ko'rsatmaydi).
+
+    Nima qiladi: (1) suzuvchi "✕ Yopish" tugmasini ko'rsatadi
+    (Telegram.WebApp.close()), (2) sarlavha/fon ranglarini sayt brendiga
+    moslaydi, (3) <html> tegiga "in-tg-webapp" klassini qo'shadi - shu
+    orqali CSS (static/site.css) to'liq sayt nav/footer'ini yashiradi,
+    chunki ular kichik Mini App oynasida keraksiz va joy band qiladi."""
+    return """<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<div id="tgCloseBtn" class="tg-close-btn" onclick="Telegram.WebApp.close()">✕</div>
+<script>
+(function() {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg || !tg.initData) return;
+  tg.ready();
+  tg.expand();
+  try { tg.setHeaderColor('#FF3B5C'); tg.setBackgroundColor('#ffffff'); } catch (err) {}
+  document.documentElement.classList.add('in-tg-webapp');
+  var btn = document.getElementById('tgCloseBtn');
+  if (btn) btn.classList.add('show');
+})();
+</script>"""
+
+
 def render_header(lang: str = DEFAULT_LANG, current_path: str = "/") -> str:
     logo = "/logo.png"
     switcher = lang_switcher_html(current_path, lang)

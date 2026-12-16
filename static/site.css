@@ -637,6 +637,18 @@
     z-index: 2001; transition: background .15s var(--ease);
   }
   .lb-close:hover { background: rgba(255,255,255,0.22); }
+
+  /* TELEGRAM MINI APP QOBIG'I (web/render.py: webapp_chrome_html()) - faqat
+     Telegram ichida ochilganda ko'rinadi/ishga tushadi. */
+  .tg-close-btn {
+    display: none; position: fixed; top: 12px; right: 12px; z-index: 9999;
+    width: 36px; height: 36px; border-radius: 50%; background: rgba(16,24,38,.55);
+    color: #fff; align-items: center; justify-content: center; font-size: 16px;
+    cursor: pointer; backdrop-filter: blur(6px);
+  }
+  .tg-close-btn.show { display: flex; }
+  html.in-tg-webapp .site-header, html.in-tg-webapp .site-footer { display: none !important; }
+  html.in-tg-webapp body { padding-top: 46px; }
   .lb-arrow {
     position: absolute; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%;
     background: rgba(255,255,255,0.12); border: none; cursor: pointer; color: #fff; display: flex; align-items: center; justify-content: center;

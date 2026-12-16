@@ -32,7 +32,7 @@ from web.auth import create_session_token, get_current_tg_user, is_web_subscribe
 from common.districts import current_usd_to_som_rate, format_price_dual
 from web.listings_data import current_card_number, current_subscription_days, current_subscription_price
 from web.pages import notify_telegram, telegram_upload_photos
-from web.render import DEFAULT_LANG, esc_html, get_lang, icon, render_credit_card, render_footer, render_head, render_header, render_listing_card, t
+from web.render import DEFAULT_LANG, esc_html, get_lang, icon, render_credit_card, render_footer, render_head, render_header, render_listing_card, t, webapp_chrome_html
 
 # MUHIM: bot/'dan import (web/api.py'dagi bilan bir xil, izohi o'sha yerda) -
 # kanal postini yangilash/o'chirish uchun bot bilan AYNAN bir xil sof
@@ -468,6 +468,7 @@ def kabinet_page(request: Request):
 
     head = render_head(t(lang, "kabinet_title"), t(lang, "kabinet_title"), "/kabinet", lang=lang, noindex=True)
     body = f"""<body>
+{webapp_chrome_html()}
 {render_header(lang, "/kabinet")}
 <main class="wrap" style="padding-top:32px;padding-bottom:80px;max-width:760px;">
   <h1 style="font-family:var(--font-display);font-size:24px;margin-bottom:4px;">{t(lang,'kabinet_title')}</h1>
@@ -630,10 +631,16 @@ def kabinet_limit_page(request: Request, listing_id: str = Query("")):
       setTimeout(() => btn.innerHTML = original, 1800);
     }}
     async function submitLimit(e) {{
-      e.preventDefault();
-      const form = e.target;
+      if (e) e.preventDefault();
+      const form = document.getElementById('limitForm');
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (!form.receipt.files.length) {{
+        if (tg) tg.showAlert({json.dumps(t(lang,'kb_upload_receipt'))});
+        return false;
+      }}
       const btn = form.querySelector('button[type=submit]');
-      btn.disabled = true;
+      if (btn) btn.disabled = true;
+      if (tg) tg.MainButton.showProgress(true);
       const errEl = document.getElementById('limitError');
       errEl.style.display = 'none';
       try {{
@@ -642,22 +649,40 @@ def kabinet_limit_page(request: Request, listing_id: str = Query("")):
         if (res.ok) {{
           form.style.display = 'none';
           document.getElementById('limitSuccess').style.display = 'flex';
+          if (tg) tg.MainButton.hide();
         }} else {{
           errEl.textContent = data.detail || "{t(lang,'kb_error')}";
           errEl.style.display = 'block';
-          btn.disabled = false;
+          if (btn) btn.disabled = false;
+          if (tg) tg.MainButton.hideProgress();
         }}
       }} catch (err) {{
         errEl.textContent = "{t(lang,'kb_error')}";
         errEl.style.display = 'block';
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
+        if (tg) tg.MainButton.hideProgress();
       }}
       return false;
     }}
+    // MUHIM: Telegram Mini App ichida sahifaning o'z "Chekni yuborish"
+    // tugmasi YASHIRILADI, o'rniga Telegramning NATIV pastki tugmasi
+    // (MainButton) ishlatiladi - bu botning o'z ilovasi kabi tuyulishi
+    // uchun (karta raqami/chekni yuborish - eng muhim to'lov qadami).
+    (function() {{
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (!tg || !tg.initData) return;
+      const nativeBtn = document.querySelector('#limitForm button[type=submit]');
+      if (nativeBtn) nativeBtn.style.display = 'none';
+      tg.MainButton.setText({json.dumps(t(lang,'kb_submit_receipt'))});
+      tg.MainButton.color = '#FF3B5C';
+      tg.MainButton.show();
+      tg.MainButton.onClick(function() {{ submitLimit(null); }});
+    }})();
     </script>"""
 
     head = render_head(t(lang, "kb_buy_limit"), t(lang, "kb_buy_limit"), "/kabinet/limit", lang=lang, noindex=True)
     body = f"""<body>
+{webapp_chrome_html()}
 {render_header(lang, "/kabinet/limit")}
 <main class="wrap" style="max-width:440px;padding-top:32px;padding-bottom:80px;">
   <h1 style="font-family:var(--font-display);font-size:22px;margin-bottom:18px;">{t(lang,'kb_buy_limit')}</h1>
