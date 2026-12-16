@@ -17,6 +17,7 @@ from common.db import (
     db,
     delete_listing_row,
     get_favorite_listings_full,
+    get_listing_view_stats,
     get_price_history,
     get_sent_inquiries,
     get_user_notifications,
@@ -37,7 +38,15 @@ from web.render import DEFAULT_LANG, esc_html, get_lang, icon, render_credit_car
 # kanal postini yangilash/o'chirish uchun bot bilan AYNAN bir xil sof
 # (import vaqtida yon ta'sirsiz) funksiyalar qayta ishlatiladi.
 from bot.db import approve_subscription, get_listing, get_subscription, set_subscription_receipt_warning
-from bot.helpers import build_caption, channel_keyboard, phone_reveal_text
+from bot.helpers import (
+    MAX_LOCATION_ALERTS,
+    add_location_alert,
+    build_caption,
+    channel_keyboard,
+    delete_location_alert,
+    get_user_location_alerts,
+    phone_reveal_text,
+)
 from common.ai import ai_check_receipt, ai_features_enabled
 from common.receipt_security import find_cross_user_receipt_reuse, receipt_phash, record_approved_receipt, store_receipt_phash
 
@@ -224,15 +233,20 @@ def kabinet_page(request: Request):
             f'<button type="button" class="kb-action-btn" title="{t(lang,"kb_action_close")}" onclick="closeListingRow({r["id"]})">✅</button>'
             if not r["expired"] else ""
         )
+        # "Mening sahifam" Mini App uchun - har bir e'lon qancha marta
+        # ko'rilgani (sahifa tashriflari) va nechta odam raqamini olgani.
+        vstats = get_listing_view_stats(r["id"])
+        views_cell = f'👁 {vstats["page_views"]} · 📞 {vstats["phone_viewers"]}'
         rows_html += (
             f'<tr><td>{addr_cell}</td><td>{esc_html(r["narx"] or "")}</td>'
             f'<td><span class="kb-status {cls}">{label}</span></td><td>{(r["created_at"] or "")[:10]}</td>'
+            f'<td style="white-space:nowrap;font-size:12.5px;color:var(--muted);">{views_cell}</td>'
             f'<td class="kb-actions">'
             f'<button type="button" class="kb-action-btn" title="{t(lang,"kb_action_edit")}" onclick="toggleEditRow({r["id"]})">✏️</button>'
             f'{close_btn}'
             f'<button type="button" class="kb-action-btn kb-danger" title="{t(lang,"kb_action_delete")}" onclick="deleteListingRow({r["id"]})">🗑</button>'
             f'</td></tr>'
-            f'<tr id="editrow-{r["id"]}" class="kb-edit-row" style="display:none;"><td colspan="5">'
+            f'<tr id="editrow-{r["id"]}" class="kb-edit-row" style="display:none;"><td colspan="6">'
             f'<form onsubmit="return saveListingEdit(event, {r["id"]})" class="kb-edit-form">'
             f'<input name="manzil" value="{esc_html(r["manzil"] or "")}" placeholder="{t(lang,"kb_col_addr")}" maxlength="200">'
             f'<input name="moljal" value="{esc_html(r["moljal"] or "")}" placeholder="Mo\'ljal" maxlength="200">'
@@ -248,7 +262,7 @@ def kabinet_page(request: Request):
     listings_html = (
         f'<div class="kb-table-wrap"><table class="kb-table"><thead><tr>'
         f'<th>{t(lang,"kb_col_addr")}</th><th>{t(lang,"kb_col_price")}</th>'
-        f'<th>{t(lang,"kb_col_status")}</th><th>{t(lang,"kb_col_date")}</th><th></th></tr></thead>'
+        f'<th>{t(lang,"kb_col_status")}</th><th>{t(lang,"kb_col_date")}</th><th>\U0001F441</th><th></th></tr></thead>'
         f'<tbody>{rows_html}</tbody></table></div>'
         if rows else f'<div class="kb-empty">{t(lang,"kb_no_listings")}</div>'
     )
@@ -306,6 +320,58 @@ def kabinet_page(request: Request):
         )
         notif_html = f'<div class="kb-card"><div class="kb-card-title">{t(lang,"kb_notifications_title")}</div><div class="kb-notif-list">{items}</div></div>'
         mark_notifications_read(uid)
+
+    # Hudud bo'yicha xabar - bot/helpers.py'dagi BILAN AYNAN BIR XIL
+    # funksiyalar (add_location_alert/get_user_location_alerts/
+    # delete_location_alert) qayta ishlatiladi - bitta umumiy jadval,
+    # botda qo'shilgan hudud saytda ham, saytda qo'shilgan hudud botda ham
+    # ko'rinadi.
+    alerts = get_user_location_alerts(uid)
+    alert_items = "".join(
+        f'<div class="kb-alert-item" style="display:flex;align-items:center;justify-content:space-between;'
+        f'padding:8px 0;border-bottom:1px solid var(--line);">'
+        f'<span style="font-size:14px;">\U0001F4CD {esc_html(a["location"])}</span>'
+        f'<button type="button" class="kb-action-btn kb-danger" onclick="deleteLocationAlert({a["id"]})">\U0001F5D1</button></div>'
+        for a in alerts
+    )
+    if len(alerts) < MAX_LOCATION_ALERTS:
+        add_alert_html = (
+            '<form onsubmit="return addLocationAlert(event)" style="display:flex;gap:8px;margin-top:10px;">'
+            '<input name="location" required maxlength="60" placeholder="Masalan: Yunusobod" '
+            'style="flex:1;padding:10px 14px;border:1.5px solid var(--line);border-radius:10px;font-size:14px;">'
+            '<button type="submit" class="btn-cta" style="border:none;cursor:pointer;white-space:nowrap;">+ Qo\'shish</button>'
+            '</form>'
+        )
+    else:
+        add_alert_html = f'<div style="font-size:12.5px;color:var(--muted);margin-top:8px;">Maksimal {MAX_LOCATION_ALERTS} ta hudud saqlash mumkin.</div>'
+    location_alerts_html = f"""<div class="kb-card">
+  <div class="kb-card-title">\U0001F514 Hudud bo'yicha xabar</div>
+  <p style="color:var(--muted);font-size:13px;margin-bottom:10px;">Tanlagan hududingizdan yangi e'lon chiqqanda, botda xabar olasiz.</p>
+  <div id="alertsList">{alert_items or '<div class="kb-empty">Hozircha hudud qo\'shilmagan.</div>'}</div>
+  {add_alert_html}
+</div>"""
+    location_alerts_html += """
+  <script>
+  async function addLocationAlert(e) {
+    e.preventDefault();
+    const form = e.target;
+    const input = form.querySelector('input[name=location]');
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/kabinet/location-alert/add', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({location: input.value}),
+      });
+      if (res.ok) { location.reload(); } else { btn.disabled = false; }
+    } catch (err) { btn.disabled = false; }
+    return false;
+  }
+  async function deleteLocationAlert(id) {
+    const res = await fetch(`/api/kabinet/location-alert/${id}/delete`, {method: 'POST'});
+    if (res.ok) location.reload();
+  }
+  </script>"""
 
     # Sevimlilar
     favorites = get_favorite_listings_full(uid)
@@ -415,6 +481,7 @@ def kabinet_page(request: Request):
     <div class="kb-card-title">{t(lang,'kb_my_listings')}</div>
     {listings_html}
   </div>
+  {location_alerts_html}
   {fav_html}
   {my_requests_html}
   {support_html}
@@ -490,6 +557,30 @@ async def api_kabinet_listing_delete(listing_id: int, request: Request):
         except Exception:
             logger.exception("Kanaldagi postni o'chirishda xatolik (listing_id=%s)", listing_id)
     delete_listing_row(listing_id)
+    return {"ok": True}
+
+
+@router.post("/api/kabinet/location-alert/add")
+async def api_kabinet_location_alert_add(request: Request):
+    tg_user = get_current_tg_user(request)
+    if not tg_user:
+        raise HTTPException(status_code=401, detail="login_required")
+    data = await request.json()
+    location = str(data.get("location", "")).strip()[:60]
+    if not location:
+        raise HTTPException(status_code=400, detail="empty_location")
+    if len(get_user_location_alerts(tg_user["uid"])) >= MAX_LOCATION_ALERTS:
+        raise HTTPException(status_code=400, detail="limit_reached")
+    add_location_alert(tg_user["uid"], location)
+    return {"ok": True}
+
+
+@router.post("/api/kabinet/location-alert/{alert_id}/delete")
+async def api_kabinet_location_alert_delete(alert_id: int, request: Request):
+    tg_user = get_current_tg_user(request)
+    if not tg_user:
+        raise HTTPException(status_code=401, detail="login_required")
+    delete_location_alert(alert_id, tg_user["uid"])
     return {"ok": True}
 
 

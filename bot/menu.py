@@ -62,6 +62,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await reveal_phone(update, context, payload)
         return
 
+    if payload == "mypage":
+        await open_my_page(update, context)
+        return
+
     if payload and payload.startswith("complain_"):
         try:
             listing_id = int(payload.split("_", 1)[1])
@@ -241,6 +245,30 @@ async def reveal_phone_core(context: ContextTypes.DEFAULT_TYPE, user_id: int, li
     await context.bot.send_message(
         user_id, text, parse_mode=ParseMode.HTML,
         disable_web_page_preview=True, reply_markup=keyboard,
+    )
+
+
+async def open_my_page(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """"Mening sahifam" - kanal postidagi (yoki botning o'zidagi) tugma
+    orqali chaqiriladi. web_app tugmasi FAQAT shaxsiy chatda ishlashi
+    mumkinligi uchun (Telegram cheklovi), kanal tugmasi avval shu yerga -
+    chuqur-havola orqali botning shaxsiy chatiga - olib keladi, bu yerda esa
+    FAQAT bitta aniq Mini App tugmasi bilan javob beradi (reveal_phone_core()
+    bilan bir xil naqsh). Mini App ichida /kabinet sahifasi to'liq o'zi -
+    mening e'lonlarim (ko'rishlar soni bilan), limit holati, hudud bo'yicha
+    xabar, sevimlilar, so'rovlar, qo'llab-quvvatlash - bittasida."""
+    if not DASHBOARD_URL or not DASHBOARD_URL.startswith("https://"):
+        await update.message.reply_text("⚠️ Hozircha bu funksiya mavjud emas.")
+        return
+    keyboard = InlineKeyboardMarkup([[InlineKeyboardButton(
+        "\U0001F464 Mening sahifam",
+        web_app=WebAppInfo(url=f"{DASHBOARD_URL}/webapp-entry?next=/kabinet"),
+    )]])
+    await update.message.reply_text(
+        "\U0001F464 <b>Mening sahifam</b>\n\nE'lonlaringiz, limit holatingiz, "
+        "hudud bo'yicha xabarlaringiz va boshqalar - bittasida.\n\n"
+        "Pastdagi tugmani bosing \U0001F447",
+        parse_mode=ParseMode.HTML, reply_markup=keyboard,
     )
 
 
@@ -426,32 +454,5 @@ async def check_phone_receive(update: Update, context: ContextTypes.DEFAULT_TYPE
             parse_mode=ParseMode.HTML, reply_markup=main_menu_keyboard(update.effective_user.id),
         )
     return ConversationHandler.END
-
-
-# ============================= MINI APP AUTENTIFIKATSIYA KO'PRIGI SINOVI (faqat admin, vaqtinchalik) =============================
-#
-# Bu - Mini App (Telegram WebApp) orqali saytga initData asosida avtomatik
-# kirish ko'prigini ('web/webapp-entry' + '/auth/webapp-login') sinash uchun
-# vaqtinchalik buyruq. Haqiqiy Mini App funksiyalari (masalan "Uy egasi
-# raqami" yoki "Mening e'lonlarim"ni Mini App qilish) qurilgach, bu sinov
-# tugmasi kerak bo'lmay qoladi va olib tashlanadi.
-
-async def webapptest_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not is_admin(update.effective_user.id):
-        return
-    if not DASHBOARD_URL:
-        await update.message.reply_text("DASHBOARD_URL sozlanmagan.")
-        return
-    keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton(
-            "\U0001F9EA Kabinetni Mini App sifatida ochish",
-            web_app=WebAppInfo(url=f"{DASHBOARD_URL}/webapp-entry?next=/kabinet"),
-        ),
-    ]])
-    await update.message.reply_text(
-        "Mini App autentifikatsiya ko'prigini sinash uchun tugmani bosing - "
-        "kabinetga parolsiz, Telegram orqali avtomatik kirishi kerak.",
-        reply_markup=keyboard,
-    )
 
 

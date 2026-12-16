@@ -700,6 +700,23 @@ def get_price_history(listing_id: int) -> list:
     return [dict(r) for r in rows]
 
 
+def get_listing_view_stats(listing_id: int) -> dict:
+    """"Mening sahifam" Mini App uchun - sahifa tashriflari (site_visits,
+    "/uy/<id>" yo'li bo'yicha, har bir ochilish hisoblanadi) va raqam
+    ko'rganlar soni (phone_reveals, DISTINCT user_id - "nechta ODAM"
+    ma'nosida, bitta odam bir necha marta qayta ko'rsa ham bitta bo'lib
+    hisoblanadi)."""
+    conn = db()
+    page_views = conn.execute(
+        "SELECT COUNT(*) c FROM site_visits WHERE path = ?", (f"/uy/{listing_id}",)
+    ).fetchone()["c"]
+    phone_viewers = conn.execute(
+        "SELECT COUNT(DISTINCT user_id) c FROM phone_reveals WHERE listing_id = ?", (listing_id,)
+    ).fetchone()["c"]
+    conn.close()
+    return {"page_views": page_views, "phone_viewers": phone_viewers}
+
+
 def delete_listing_row(listing_id: int) -> None:
     conn = db()
     conn.execute("DELETE FROM listings WHERE id = ?", (listing_id,))

@@ -240,6 +240,7 @@ def channel_keyboard(listing_id: int, bot_username: str, latitude: float = None,
     call_link = f"https://t.me/{bot_username}?start=phone_{listing_id}"
     post_link = f"https://t.me/{bot_username}?start=elon"
     complain_link = f"https://t.me/{bot_username}?start=complain_{listing_id}"
+    mypage_link = f"https://t.me/{bot_username}?start=mypage"
     # MUHIM: talabalar guruhidagi e'lonlarda telefon raqami allaqachon
     # matnda OCHIQ chiqadi - shuning uchun "Uy egasi raqami" tugmasi
     # keraksiz (bosilsa, allaqachon ko'ringan narsani qayta ko'rsatardi).
@@ -250,7 +251,12 @@ def channel_keyboard(listing_id: int, bot_username: str, latitude: float = None,
                      InlineKeyboardButton("\U0001F4DD E'lon berish", url=post_link)])
     else:
         rows.append([InlineKeyboardButton("\U0001F4DD E'lon berish", url=post_link)])
-    rows.append([InlineKeyboardButton("\U0001F4AC Adminga", url=f"https://t.me/{ADMIN_USERNAME}"),
+    # MUHIM: "Mening sahifam" - e'lonning o'zi bilan bog'liq EMAS (umumiy
+    # profil/kabinet), lekin shu qatorga qo'shilgan - alohida qator qilsak,
+    # har bir kanal postida yana bitta qo'shimcha chiziq bo'lib, keraksiz
+    # bandlik yaratardi.
+    rows.append([InlineKeyboardButton("\U0001F464 Mening sahifam", url=mypage_link),
+                 InlineKeyboardButton("\U0001F4AC Adminga", url=f"https://t.me/{ADMIN_USERNAME}"),
                  InlineKeyboardButton("\u26A0\uFE0F Etiroz", url=complain_link)])
     # MUHIM: "Web sahifaga o'tish" har doim ENG PASTKI qator bo'lib qoladi.
     if DASHBOARD_URL and DASHBOARD_URL.startswith("https://"):

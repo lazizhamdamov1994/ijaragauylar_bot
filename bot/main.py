@@ -297,7 +297,6 @@ def main():
     app.add_handler(CommandHandler("postmap", postmap_command))
     app.add_handler(CommandHandler("desktop_token", desktop_token_command))
     app.add_handler(CommandHandler("desktop_token_revoke", desktop_token_revoke_command))
-    app.add_handler(CommandHandler("webapptest", webapptest_command))
     app.add_handler(admin_reject_conv)
     app.add_handler(admin_settings_conv)
     app.add_handler(admin_block_conv)
