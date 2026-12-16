@@ -29,7 +29,7 @@ from telegram.constants import ParseMode
 from telegram.error import BadRequest, NetworkError, TimedOut
 from telegram.ext import ContextTypes, ConversationHandler, filters
 
-from common.config import ADMIN_IDS, ADMIN_USERNAME, BOT_TOKEN as TOKEN, CARD_HOLDER, CHANNEL_ID, CHANNEL_USERNAME, DASHBOARD_URL, DB_PATH, DEFAULT_SETTINGS as INITIAL_SETTINGS, MAX_DAILY_LISTINGS, MOD_DAILY_LISTINGS, STALE_CHECK_DAYS
+from common.config import ADMIN_IDS, ADMIN_USERNAME, BOT_TOKEN as TOKEN, CARD_HOLDER, CHANNEL_ID, CHANNEL_USERNAME, DASHBOARD_URL, DB_PATH, DEFAULT_SETTINGS as INITIAL_SETTINGS, MAX_DAILY_LISTINGS, MINI_APP_SHORT_NAME, MOD_DAILY_LISTINGS, STALE_CHECK_DAYS
 
 from bot.constants import *  # noqa: F401,F403
 from bot.db import *  # noqa: F401,F403
@@ -237,10 +237,19 @@ def phone_reveal_text(listing: dict, expire=None) -> str:
 
 
 def channel_keyboard(listing_id: int, bot_username: str, latitude: float = None, longitude: float = None, show_phone_button: bool = True) -> InlineKeyboardMarkup:
-    call_link = f"https://t.me/{bot_username}?start=phone_{listing_id}"
+    # MUHIM: MINI_APP_SHORT_NAME sozlangan bo'lsa (@BotFather: /newapp orqali
+    # ro'yxatdan o'tkazilgan Mini App qisqa nomi) - Telegram'ning "Direct
+    # Link Mini App" formatidan foydalanamiz: t.me/BOT/SHORTNAME?startapp=...
+    # Bu holda tugma bosilganda ilova BOT CHATIGA SIRA KIRMASDAN, kanal
+    # postining O'ZIDA to'g'ridan-to'g'ri ochiladi (zero-hop). Sozlanmagan
+    # bo'lsa, eski ?start= chuqur-havola (1 qadamlik bot chatiga hop) ishlab
+    # turaveradi - hech narsa buzilmaydi.
+    if MINI_APP_SHORT_NAME:
+        call_link = f"https://t.me/{bot_username}/{MINI_APP_SHORT_NAME}?startapp=phone_{listing_id}"
+    else:
+        call_link = f"https://t.me/{bot_username}?start=phone_{listing_id}"
     post_link = f"https://t.me/{bot_username}?start=elon"
     complain_link = f"https://t.me/{bot_username}?start=complain_{listing_id}"
-    mypage_link = f"https://t.me/{bot_username}?start=mypage"
     # MUHIM: talabalar guruhidagi e'lonlarda telefon raqami allaqachon
     # matnda OCHIQ chiqadi - shuning uchun "Uy egasi raqami" tugmasi
     # keraksiz (bosilsa, allaqachon ko'ringan narsani qayta ko'rsatardi).
@@ -251,12 +260,7 @@ def channel_keyboard(listing_id: int, bot_username: str, latitude: float = None,
                      InlineKeyboardButton("\U0001F4DD E'lon berish", url=post_link)])
     else:
         rows.append([InlineKeyboardButton("\U0001F4DD E'lon berish", url=post_link)])
-    # MUHIM: "Mening sahifam" - e'lonning o'zi bilan bog'liq EMAS (umumiy
-    # profil/kabinet), lekin shu qatorga qo'shilgan - alohida qator qilsak,
-    # har bir kanal postida yana bitta qo'shimcha chiziq bo'lib, keraksiz
-    # bandlik yaratardi.
-    rows.append([InlineKeyboardButton("\U0001F464 Mening sahifam", url=mypage_link),
-                 InlineKeyboardButton("\U0001F4AC Adminga", url=f"https://t.me/{ADMIN_USERNAME}"),
+    rows.append([InlineKeyboardButton("\U0001F4AC Adminga", url=f"https://t.me/{ADMIN_USERNAME}"),
                  InlineKeyboardButton("\u26A0\uFE0F Etiroz", url=complain_link)])
     # MUHIM: "Web sahifaga o'tish" har doim ENG PASTKI qator bo'lib qoladi.
     if DASHBOARD_URL and DASHBOARD_URL.startswith("https://"):
@@ -284,6 +288,13 @@ def main_menu_keyboard(user_id: int) -> ReplyKeyboardMarkup:
     dashboard_https_ready = DASHBOARD_URL.startswith("https://")
     if dashboard_https_ready:
         rows.append([KeyboardButton(BTN_PUBLIC_MAP, web_app=WebAppInfo(url=f"{DASHBOARD_URL}/xarita"))])
+        # MUHIM: "Mening sahifam" ATAYLAB kanal postlariga QO'SHILMAYDI
+        # (avval qo'shilgan edi, lekin kanalni "band" ko'rsatib xunuk
+        # chiqqani uchun olib tashlandi) - FAQAT shu yerda, botning o'z
+        # asosiy menyusida. Reply keyboard tugmasi bo'lgani uchun web_app
+        # TO'G'RIDAN-TO'G'RI ochiladi - hech qanday oraliq xabar/qadam yo'q
+        # (chunki foydalanuvchi allaqachon botning shaxsiy chatida).
+        rows.append([KeyboardButton(BTN_MY_PAGE, web_app=WebAppInfo(url=f"{DASHBOARD_URL}/webapp-entry?next=/kabinet"))])
     rows += [[BTN_LISTINGS, BTN_SUBSCRIPTION], [BTN_LOCATION_ALERT, BTN_MY_LOCATIONS]]
     if is_admin(user_id):
         rows.append([BTN_STATS, BTN_SUBSCRIBERS])
