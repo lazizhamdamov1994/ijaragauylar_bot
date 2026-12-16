@@ -107,7 +107,7 @@ def get_lead_conversation(user_id: int, limit: int = 200) -> list:
     return [dict(r) for r in rows]
 
 
-def list_paywall_leads(limit: int = 200) -> list:
+def list_paywall_leads(limit: int = 5000) -> list:
     """"Uy egasi raqami"ni ko'rishga urinib (paywall_hits), lekin hech qachon
     bitta ham Limit sotib OLMAGAN (subscriptions'da 'approved' holati yo'q)
     foydalanuvchilar ro'yxati - bular sotuvni ko'tarish uchun admin qo'lda
