@@ -84,7 +84,17 @@ class VisitTrackingMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         response = await call_next(request)
         try:
-            if request.method == "GET" and not any(request.url.path.startswith(p) for p in TRACK_EXCLUDE_PREFIXES):
+            # MUHIM: 404/500 kabi xato javoblar HAQIQIY sahifa tashrifi emas -
+            # ko'pincha mavjud bo'lmagan yo'llarni "termoqchi" bo'lgan skaner/
+            # hujum so'rovlari shunday natija beradi va avval bular ham
+            # "Eng ko'p ko'rilgan sahifalar" statistikasiga qo'shilib, uni
+            # chalkashtirib yuborardi - endi faqat MUVAFFAQIYATLI sahifalar
+            # (2xx/3xx) tashrif sifatida yoziladi.
+            if (
+                request.method == "GET"
+                and response.status_code < 400
+                and not any(request.url.path.startswith(p) for p in TRACK_EXCLUDE_PREFIXES)
+            ):
                 ip = _client_ip(request)
                 ua = request.headers.get("user-agent", "")
                 referrer = request.headers.get("referer", "")[:200]

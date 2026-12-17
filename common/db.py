@@ -306,6 +306,26 @@ def migrate_schema() -> None:
     conn.commit()
     conn.close()
 
+    # MUHIM: admin panelidagi "Sayt tashriflari" statistikasi avval bot/skaner
+    # trafigi va mavjud bo'lmagan sahifalarga yuborilgan hujum/probe so'rovlari
+    # bilan "ifloslangan" edi (masalan, jami tashriflar sonini sun'iy oshirib
+    # yuborgan va "Eng ko'p ko'rilgan sahifalar" ro'yxatini chalkashtirib
+    # yuborgan haqiqiy bo'lmagan yo'llar). `web/middleware.py` endi bunday
+    # yozuvlarni YANGI tashriflar uchun saqlamaydi - lekin bazada avvaldan
+    # qolib ketgan eski ifloslangan qatorlarni bir martalik tozalash kerak.
+    # `settings` jadvaliga bayroq qo'yib, bu faqat BIR MARTA ishlaydi (har
+    # safar ishga tushganda butun jadvalni qayta skanerlamaslik uchun).
+    if get_setting("site_visits_cleanup_v1_done", default="0") != "1":
+        conn = db()
+        conn.execute(
+            "DELETE FROM site_visits WHERE device = 'Bot' "
+            "OR path IS NULL OR length(path) > 150 "
+            "OR path GLOB '*[^a-zA-Z0-9/_.-]*'"
+        )
+        conn.commit()
+        conn.close()
+        set_setting("site_visits_cleanup_v1_done", "1")
+
 
 def seed_settings() -> None:
     conn = db()

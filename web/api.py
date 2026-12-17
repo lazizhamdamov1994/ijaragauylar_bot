@@ -266,22 +266,27 @@ def api_stats(user: str = Depends(check_auth)):
 
     conversion_rate = round((total_map_clicks / total_map_views * 100), 1) if total_map_views else 0
 
-    total_visits = conn.execute("SELECT COUNT(*) c FROM site_visits").fetchone()["c"]
-    visits_today = conn.execute("SELECT COUNT(*) c FROM site_visits WHERE visited_at >= ?", (today,)).fetchone()["c"]
-    visits_week = conn.execute("SELECT COUNT(*) c FROM site_visits WHERE visited_at >= ?", (week_ago,)).fetchone()["c"]
-    unique_visitors_week = conn.execute("SELECT COUNT(DISTINCT ip) c FROM site_visits WHERE visited_at >= ?", (week_ago,)).fetchone()["c"]
+    # MUHIM: "Bot" qurilma turi (qidiruv/skaner botlari) HAQIQIY tashrifchi
+    # emas - admin panelidagi bosh ko'rsatkichlar (jami/bugun/hafta/noyob)
+    # va "eng ko'p ko'rilgan sahifalar" faqat HAQIQIY (bot bo'lmagan)
+    # tashriflarni hisoblaydi. Qurilmalar taqsimoti (device_breakdown)da esa
+    # bot ulushi ATAYIN ko'rsatiladi - bu shaffoflik uchun foydali ma'lumot.
+    total_visits = conn.execute("SELECT COUNT(*) c FROM site_visits WHERE device != 'Bot'").fetchone()["c"]
+    visits_today = conn.execute("SELECT COUNT(*) c FROM site_visits WHERE visited_at >= ? AND device != 'Bot'", (today,)).fetchone()["c"]
+    visits_week = conn.execute("SELECT COUNT(*) c FROM site_visits WHERE visited_at >= ? AND device != 'Bot'", (week_ago,)).fetchone()["c"]
+    unique_visitors_week = conn.execute("SELECT COUNT(DISTINCT ip) c FROM site_visits WHERE visited_at >= ? AND device != 'Bot'", (week_ago,)).fetchone()["c"]
 
     daily_visits = []
     for i in range(13, -1, -1):
         day_start = (datetime.now() - timedelta(days=i)).strftime("%Y-%m-%d")
         day_end = (datetime.now() - timedelta(days=i - 1)).strftime("%Y-%m-%d")
-        cnt = conn.execute("SELECT COUNT(*) c FROM site_visits WHERE visited_at >= ? AND visited_at < ?", (day_start, day_end)).fetchone()["c"]
+        cnt = conn.execute("SELECT COUNT(*) c FROM site_visits WHERE visited_at >= ? AND visited_at < ? AND device != 'Bot'", (day_start, day_end)).fetchone()["c"]
         daily_visits.append({"date": day_start[5:], "count": cnt})
 
     device_breakdown = conn.execute("SELECT device, COUNT(*) c FROM site_visits WHERE visited_at >= ? GROUP BY device ORDER BY c DESC", (week_ago,)).fetchall()
-    country_breakdown = conn.execute("SELECT country, COUNT(*) c FROM site_visits WHERE visited_at >= ? GROUP BY country ORDER BY c DESC LIMIT 8", (week_ago,)).fetchall()
-    top_pages = conn.execute("SELECT path, COUNT(*) c FROM site_visits WHERE visited_at >= ? GROUP BY path ORDER BY c DESC LIMIT 8", (week_ago,)).fetchall()
-    recent_visits = conn.execute("SELECT path, ip, country, city, device, browser, visited_at FROM site_visits ORDER BY id DESC LIMIT 30").fetchall()
+    country_breakdown = conn.execute("SELECT country, COUNT(*) c FROM site_visits WHERE visited_at >= ? AND device != 'Bot' GROUP BY country ORDER BY c DESC LIMIT 8", (week_ago,)).fetchall()
+    top_pages = conn.execute("SELECT path, COUNT(*) c FROM site_visits WHERE visited_at >= ? AND device != 'Bot' GROUP BY path ORDER BY c DESC LIMIT 8", (week_ago,)).fetchall()
+    recent_visits = conn.execute("SELECT path, ip, country, city, device, browser, visited_at FROM site_visits WHERE device != 'Bot' ORDER BY id DESC LIMIT 30").fetchall()
 
     # ---- Chuqurroq tahlil: ijara turi, tuman va toifa bo'yicha taqsimot (faol e'lonlar) ----
     rt_rows = conn.execute(
