@@ -250,11 +250,29 @@ def _listings_page(
     }
     org_json_ld = f'<script type="application/ld+json">{_json.dumps(org_data, ensure_ascii=False)}</script>'
 
+    # MUHIM (SEO): bosh sahifada shart emas (faqat "Bosh sahifa" bo'ladi),
+    # lekin tuman sahifalarida ("/toshkent/...") Google uchun
+    # "Bosh sahifa > Tuman[ > Xona soni]" yo'lini ko'rsatadi.
+    breadcrumb_json_ld = ""
+    if district_name:
+        bc_items = [
+            {"@type": "ListItem", "position": 1, "name": "Bosh sahifa", "item": f"{SITE_URL}/"},
+            {"@type": "ListItem", "position": 2, "name": district_name, "item": f"{SITE_URL}/toshkent/{DISTRICT_TO_SLUG.get(district_name, '')}"},
+        ]
+        if xona:
+            bc_items.append({"@type": "ListItem", "position": 3, "name": xona})
+        breadcrumb_json_ld = (
+            '<script type="application/ld+json">'
+            + _json.dumps({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": bc_items}, ensure_ascii=False)
+            + "</script>"
+        )
+
     html = f"""<!DOCTYPE html>
 <html lang="{lang}">
 <head>
 {render_head(title, description, canonical_path, lang=lang)}
 {org_json_ld}
+{breadcrumb_json_ld}
 </head>
 <body>
 {render_header(lang, canonical_path)}
@@ -677,11 +695,30 @@ def listing_detail(request: Request, listing_id: int):
 }}
 </script>"""
 
+    # MUHIM (SEO): BreadcrumbList - Google qidiruv natijasida URL o'rniga
+    # "Bosh sahifa > Tuman > Manzil" yo'lini ko'rsatadi (rich snippet).
+    # Tuman faqat ANIQ topilgan taqdirda qo'shiladi - noto'g'ri/soxta
+    # breadcrumb Search Console'da xatolikka olib kelishi mumkin.
+    bc_district = extract_district(addr)
+    bc_items = [{"@type": "ListItem", "position": 1, "name": "Bosh sahifa", "item": f"{SITE_URL}/"}]
+    if bc_district and bc_district in DISTRICT_TO_SLUG:
+        bc_items.append({
+            "@type": "ListItem", "position": 2, "name": bc_district,
+            "item": f"{SITE_URL}/toshkent/{DISTRICT_TO_SLUG[bc_district]}",
+        })
+    bc_items.append({"@type": "ListItem", "position": len(bc_items) + 1, "name": addr})
+    breadcrumb_json_ld = (
+        '<script type="application/ld+json">'
+        + _json.dumps({"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": bc_items}, ensure_ascii=False)
+        + "</script>"
+    )
+
     html = f"""<!DOCTYPE html>
 <html lang="{lang}">
 <head>
 {render_head(title, description, f"/uy/{listing_id}", main_photo, lang=lang)}
 {json_ld}
+{breadcrumb_json_ld}
 </head>
 <body>
 {render_header(lang, f"/uy/{listing_id}")}
