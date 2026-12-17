@@ -388,6 +388,15 @@ def _draw_intro_frame(canvas: Image.Image, manzil: str, narx: str, xona: str = "
     _draw_gradient_box(overlay, STICKER_X0, HERO_BOX_TOP, STICKER_X1, HERO_BOX_BOTTOM, BRAND_PINK, BRAND_GOLD)
     box_inner_w = (STICKER_X1 - STICKER_X0) - 90
 
+    # MUHIM (admin so'ragan): manzil tepasida "MAKLERSIZ UY" brend yorlig'i
+    # KATTA harflar va harf oralig'i (tracking) bilan - eski alohida sarlavha
+    # stikerining "premium shtamp" hissi endi shu bitta hero karta ichida
+    # kichikroq "eyebrow" qator sifatida saqlanadi.
+    title_text = "MAKLERSIZ UY"
+    title_font = _load_font(32)
+    title_bbox = draw.textbbox((0, 0), title_text, font=title_font)
+    title_h = title_bbox[3] - title_bbox[1]
+
     addr_text = (manzil or "").strip()
     addr_font, addr_text = _shrink_font_to_fit(draw, addr_text, 42, box_inner_w, min_size=28)
     addr_bbox = draw.textbbox((0, 0), addr_text, font=addr_font)
@@ -398,9 +407,11 @@ def _draw_intro_frame(canvas: Image.Image, manzil: str, narx: str, xona: str = "
     price_bbox = draw.textbbox((0, 0), price_text, font=price_font)
     price_h = price_bbox[3] - price_bbox[1]
 
-    gap = 24
-    addr_y = HERO_BOX_TOP + 48
-    price_y = addr_y + addr_h + gap - (price_bbox[1] - addr_bbox[1])
+    gap1, gap2 = 14, 20
+    title_y = HERO_BOX_TOP + 32 - title_bbox[1]
+    addr_y = title_y + title_h + gap1 - (addr_bbox[1] - title_bbox[1])
+    price_y = addr_y + addr_h + gap2 - (price_bbox[1] - addr_bbox[1])
+    _draw_spaced_text(draw, CANVAS_W // 2, title_y, title_text, title_font, fill=(255, 255, 255, 225), tracking=5, shadow=False)
     _centered_text(draw, addr_y, addr_text, addr_font, fill=(255, 255, 255, 215))
     _centered_text(draw, price_y, price_text, price_font, fill=(255, 255, 255, 255), shadow=True)
 
