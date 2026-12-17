@@ -476,7 +476,15 @@ def _hashtag(word: str) -> str:
 def build_instagram_caption(manzil: str, narx: str, xona: str = "", kimlarga: str = "", qulaylik: str = "") -> str:
     """Shu e'lon uchun tayyor, professional darajadagi Instagram post matnini
     (hashtaglar bilan) yozadi - admin buni faqat NUSXA OLIB, Instagram'ga
-    videoni joylaganda tavsif sifatida qo'yishi kerak."""
+    videoni joylaganda tavsif sifatida qo'yishi kerak.
+
+    MUHIM (matn qayta yozildi - admin so'ragan "professional daraja"):
+    avvalgi versiyada manzil BIRINCHI qatorda HAM, pastda "Manzil:" qatorida
+    HAM qaytarilardi - bu havaskorona va joy band qiladigan ortiqcha
+    takrorlanish edi, endi olib tashlandi. Sarlavha endi aniq "nega aynan
+    biz" ishonch signallari (vositachisiz, tekshirilgan e'lon) bilan
+    kuchaytirilgan - statik shablon, AI ishlatilmaydi (admin shunday
+    so'ragan)."""
     first_word = (manzil or "").replace(",", " ").split()[0] if manzil and manzil.split() else ""
     loc_tag = _hashtag(first_word)
 
@@ -504,10 +512,12 @@ def build_instagram_caption(manzil: str, narx: str, xona: str = "", kimlarga: st
     hashtags = hashtags[:5]
 
     return (
-        f"\U0001F3E0 Ijaraga uy — {manzil}\n\n"
-        f"\U0001F4CD Manzil: {manzil}\n"
+        f"\U0001F3E1 Yangi e'lon — {manzil} hududida ijaraga uy\n\n"
         f"\U0001F4B0 Narxi: {narx}\n\n"
         f"{details_block}"
-        f"☎️ Uy egasi raqami bizning Telegram botimizda — bio'dagi havola orqali o'ting va BEPUL ko'ring!\n\n"
+        f"✅ Vositachisiz — to'g'ridan-to'g'ri uy egasidan\n"
+        f"✅ 100% tekshirilgan, ishonchli e'lon\n"
+        f"⚡️ Raqam tasdiqlangandan so'ng darhol ochiladi\n\n"
+        f"☎️ Uy egasining raqamini olish uchun — bio'dagi havola orqali botimizga o'ting, bir necha soniyada!\n\n"
         + " ".join(hashtags)
     )
