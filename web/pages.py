@@ -44,6 +44,7 @@ from bot.admin_moderation import log_channel_post
 from web.auth import _client_ip, get_current_tg_user, is_web_subscribed
 from web.listings_data import (
     PER_PAGE,
+    channel_subscriber_count,
     current_card_number,
     current_listing_price,
     get_related_listings,
@@ -238,6 +239,21 @@ def _listings_page(
         title = t(lang, "seo_home_title")
         description = t(lang, "seo_home_desc", active=stats['active'])
         hero_title_text = t(lang, "hero_title")
+    sub_count = channel_subscriber_count() if CHANNEL_USERNAME else 0
+    channel_banner_html = ""
+    if CHANNEL_USERNAME:
+        sub_text = (
+            t(lang, "channel_banner_sub_count", count=f"{sub_count:,}".replace(",", " "))
+            if sub_count >= 50 else t(lang, "channel_banner_sub_plain")
+        )
+        channel_banner_html = f"""<a href="https://t.me/{CHANNEL_USERNAME}" target="_blank" rel="noopener" class="channel-banner">
+    <div class="channel-banner-icon">{icon('send', 22)}</div>
+    <div class="channel-banner-text">
+      <div class="channel-banner-title">{t(lang,'channel_banner_title')}<span class="channel-banner-live-dot" aria-hidden="true"></span></div>
+      <div class="channel-banner-sub">{sub_text}</div>
+    </div>
+    <div class="channel-banner-cta">{t(lang,'channel_banner_cta')} {icon('chevron_right', 14)}</div>
+  </a>"""
     same_as = [u for u in (f"https://t.me/{CHANNEL_USERNAME}" if CHANNEL_USERNAME else "", INSTAGRAM_URL) if u]
     org_data = {
         "@context": "https://schema.org",
@@ -342,6 +358,7 @@ def _listings_page(
 </div>
 
 <div class="wrap">
+  {channel_banner_html}
   <a href="{INSTAGRAM_URL}" target="_blank" rel="noopener" class="insta-banner">
     <div class="insta-banner-icon">{icon('instagram', 26)}</div>
     <div class="insta-banner-text">

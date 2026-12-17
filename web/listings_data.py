@@ -193,6 +193,40 @@ def site_stats_summary():
     return {"active": active, "users": users}
 
 
+_channel_count_cache = {"value": None, "fetched_at": 0.0}
+
+
+def channel_subscriber_count() -> int:
+    """Telegram kanalidagi haqiqiy obunachilar soni - sayt tashrifchilariga
+    ijtimoiy isbot (social proof) ko'rsatish uchun ("12 000+ obunachi").
+    MUHIM: bu har bir sahifa yuklanishida Telegram API'ga so'rov yubormaydi -
+    natija 30 daqiqa xotirada saqlanadi (keshlanadi), aks holda ko'p
+    tashrifchi bo'lganda Telegram tomonidan cheklanib (rate limit) qolishi
+    yoki sahifa yuklanishini sekinlashtirishi mumkin edi. API ishlamasa yoki
+    sozlanmagan bo'lsa - jimgina 0 qaytaradi (banner sondan ko'rinmaydi)."""
+    import time
+
+    now = time.monotonic()
+    if _channel_count_cache["value"] is not None and now - _channel_count_cache["fetched_at"] < 1800:
+        return _channel_count_cache["value"]
+    count = 0
+    chat_id = CHANNEL_ID if CHANNEL_ID else (f"@{CHANNEL_USERNAME}" if CHANNEL_USERNAME else None)
+    if BOT_TOKEN and chat_id:
+        try:
+            resp = httpx.get(
+                f"https://api.telegram.org/bot{BOT_TOKEN}/getChatMemberCount",
+                params={"chat_id": chat_id}, timeout=3,
+            )
+            data = resp.json()
+            if data.get("ok"):
+                count = int(data.get("result") or 0)
+        except Exception:
+            logger.warning("Telegram kanal obunachilar sonini olib bo'lmadi", exc_info=True)
+    _channel_count_cache["value"] = count
+    _channel_count_cache["fetched_at"] = now
+    return count
+
+
 
 def current_listing_price() -> int:
     try:

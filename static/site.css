@@ -394,6 +394,39 @@
     .insta-banner-cta { padding: 8px 10px; font-size: 12px; }
   }
 
+  /* ============ TELEGRAM KANAL BANNERI ============
+     insta-banner bilan BIR XIL tuzilma, lekin rasmiy Telegram brend
+     rangi (ko'k) bilan - ikkala banner yonma-yon ko'ringanda bir-biridan
+     aniq farqlanishi uchun ATAYIN boshqa gradient ishlatiladi. */
+  .channel-banner {
+    display: flex; align-items: center; gap: 14px; margin-top: 10px; padding: 16px 20px;
+    border-radius: var(--radius-lg); text-decoration: none; color: #fff;
+    background: linear-gradient(135deg, #2AABEE 0%, #229ED9 100%);
+    box-shadow: var(--shadow-sm); transition: transform .2s var(--ease), box-shadow .2s var(--ease);
+  }
+  .channel-banner:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+  .channel-banner-icon {
+    flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; background: rgba(255,255,255,.22);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .channel-banner-icon .ico svg { stroke: #fff; }
+  .channel-banner-text { flex: 1 1 auto; min-width: 0; }
+  .channel-banner-title { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 800; letter-spacing: -0.2px; }
+  .channel-banner-live-dot { flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: #6CF07A; box-shadow: 0 0 0 3px rgba(108,240,122,.3); }
+  .channel-banner-sub { font-size: 12.5px; opacity: .92; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .channel-banner-cta {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700;
+    padding: 8px 14px; border-radius: var(--radius-pill); background: rgba(255,255,255,.22); white-space: nowrap;
+  }
+  .channel-banner-cta .ico svg { stroke: #fff; }
+  @media (max-width: 640px) {
+    .channel-banner { padding: 12px 14px; gap: 10px; }
+    .channel-banner-icon { width: 36px; height: 36px; }
+    .channel-banner-title { font-size: 13.5px; }
+    .channel-banner-sub { font-size: 11px; }
+    .channel-banner-cta { padding: 8px 10px; font-size: 12px; }
+  }
+
   /* ============ MAIN CONTENT ============ */
   main { padding: 64px 0 72px; }
   @media (max-width: 640px) { main { padding: 40px 0 48px; } }
