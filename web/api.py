@@ -72,6 +72,11 @@ from bot.db import (
     update_blocked_phone_reason,
     update_listing_status,
 )
+# evaluate_phone_reveal() - saytdagi "Uy egasi raqami" uchun ham bot/Mini App
+# bilan AYNAN BIR XIL (bepul ko'rish/obuna/firibgarlik) qaror mantig'i -
+# web/phone_miniapp.py'dagi bilan bir xil sabab (izohi o'sha faylda).
+from bot.menu import evaluate_phone_reveal
+from web.phone_miniapp import _LAUNCH_ERROR_MESSAGES
 from bot.fraud_detection import (
     ban_user,
     compute_risk_score,
@@ -321,6 +326,18 @@ def api_stats(user: str = Depends(check_auth)):
     ).fetchall()
     source_breakdown = {r["src"]: r["c"] for r in web_vs_bot}
 
+    # Sayt orqali ro'yxatdan o'tgan foydalanuvchilar (signup_source='site' -
+    # Login Widget orqali birinchi marta /auth/telegram-callback'ga kirgan
+    # kishilar) va ulardan nechtasi Limit sotib olgani - saytning haqiqiy
+    # pul oqimiga qo'shgan hissasini ko'rsatish uchun.
+    site_signups_total = conn.execute(
+        "SELECT COUNT(*) c FROM users WHERE signup_source = 'site'"
+    ).fetchone()["c"]
+    site_signups_with_limit = conn.execute(
+        "SELECT COUNT(DISTINCT u.user_id) c FROM users u JOIN subscriptions s ON s.user_id = u.user_id "
+        "WHERE u.signup_source = 'site' AND s.status = 'approved'"
+    ).fetchone()["c"]
+
     conn.close()
 
     return {
@@ -345,6 +362,11 @@ def api_stats(user: str = Depends(check_auth)):
         "category_breakdown": category_breakdown,
         "district_breakdown": district_breakdown,
         "source_breakdown": {"bot": source_breakdown.get("bot", 0), "web": source_breakdown.get("web", 0)},
+        "site_signup_stats": {
+            "total": site_signups_total,
+            "with_limit": site_signups_with_limit,
+            "conversion_rate": round(site_signups_with_limit / site_signups_total * 100, 1) if site_signups_total else 0,
+        },
         "map_stats": {
             "total_views": total_map_views,
             "views_month": map_views_month,
@@ -440,6 +462,48 @@ async def api_toggle_favorite(request: Request):
         raise HTTPException(status_code=400)
     favorited = toggle_favorite(tg_user["uid"], listing_id)
     return {"ok": True, "favorited": favorited}
+
+
+# ============================= UY EGASI RAQAMI (oddiy sayt sahifasida) =============================
+
+@router.post("/api/reveal-phone")
+async def api_reveal_phone(request: Request):
+    """Oddiy e'lon sahifasidagi (web/pages.py) "Uy egasi raqami" tugmasi -
+    bot/Mini App bilan AYNAN BIR XIL evaluate_phone_reveal() orqali (bepul
+    ko'rish/obuna/firibgarlik tekshiruvi), shu tufayli sayt orqali kelgan
+    yangi foydalanuvchi ham avval bepul ko'rishlardan foydalanadi, darhol
+    "Limit kerak" to'lov devoriga uchramaydi."""
+    tg_user = get_current_tg_user(request)
+    if not tg_user:
+        raise HTTPException(status_code=401, detail="login_required")
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    try:
+        listing_id = int(data.get("listing_id") or 0)
+    except (TypeError, ValueError):
+        listing_id = 0
+    if not listing_id:
+        raise HTTPException(status_code=400, detail="invalid_listing")
+
+    result = await evaluate_phone_reveal(tg_user["uid"], listing_id, username=tg_user.get("un"), full_name=tg_user.get("fn"))
+    status = result["status"]
+
+    if status == "ok":
+        if result.get("abuse_reason"):
+            alert_text = (
+                f"\U0001F6A8 <b>Shubhali faollik</b>: user_id {tg_user['uid']} — {html.escape(result['abuse_reason'])}.\n"
+                "\U0001F4CA Batafsil: admin panel → «Xavfli foydalanuvchilar»."
+            )
+            for admin_id in ADMIN_IDS:
+                await notify_telegram(admin_id, alert_text)
+        return {"status": "ok", "phone": result["phone"], "free_note_kind": result.get("free_note_kind"), "free_left": result.get("free_left")}
+
+    if status == "need_limit":
+        return {"status": "need_limit", "price": result["price"], "days": result["days"]}
+
+    return {"status": status, "message": _LAUNCH_ERROR_MESSAGES.get(status, "Xatolik yuz berdi.")}
 
 
 # ============================= RAQAM TEKSHIRISH (ommaviy, saytda) =============================

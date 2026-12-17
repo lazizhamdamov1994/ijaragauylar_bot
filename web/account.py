@@ -37,7 +37,7 @@ from web.render import DEFAULT_LANG, esc_html, get_lang, icon, render_credit_car
 # MUHIM: bot/'dan import (web/api.py'dagi bilan bir xil, izohi o'sha yerda) -
 # kanal postini yangilash/o'chirish uchun bot bilan AYNAN bir xil sof
 # (import vaqtida yon ta'sirsiz) funksiyalar qayta ishlatiladi.
-from bot.db import approve_subscription, get_listing, get_subscription, set_subscription_receipt_warning
+from bot.db import approve_subscription, get_listing, get_subscription, set_subscription_receipt_warning, upsert_user
 from bot.helpers import (
     MAX_LOCATION_ALERTS,
     add_location_alert,
@@ -116,6 +116,7 @@ async def telegram_auth_callback(request: Request):
         uid = int(params["id"])
     except (KeyError, ValueError):
         raise HTTPException(status_code=400, detail="Noto'g'ri ma'lumot.")
+    upsert_user(uid, params.get("username", ""), params.get("first_name", ""), source="site")
     token = create_session_token(uid, params.get("first_name", ""), params.get("username", ""))
     resp = RedirectResponse(next_url, status_code=302)
     resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_MAX_AGE, httponly=True, secure=True, samesite="lax")

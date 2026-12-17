@@ -621,23 +621,92 @@ def listing_detail(request: Request, listing_id: int):
         phone_cta_html = f'<a href="tel:{esc_html(l["telefon"])}" class="sidebar-cta">{icon("phone", 16)} {esc_html(l["telefon"])}</a>'
         sidebar_note_html = f'<div class="sidebar-note">{t(lang,"sidebar_note_limit_active")}</div>'
     else:
-        # Limiti yo'q (kirgan yoki kirmagan, farqi yo'q) - tugma har doim
-        # oddiy "Uy egasi raqamini ko'rish" deb turadi. Bosilganda KARTA
-        # DARHOL chiqmaydi - avval e'tiborni tortadigan "Limit kerak"
-        # ogohlantirishi ko'rinadi; karta va chek yuklash oynasi faqat
-        # "Limit sotib olish" bosilgach, /kabinet/limit sahifasida ochiladi.
+        # Limiti yo'q (hali kirmagan YOKI kirgan-lekin-limiti-yo'q, farqi
+        # yo'q) - tugma bosilganda DARHOL "Limit kerak" deyilmaydi: avval
+        # (kerak bo'lsa) Telegram orqali kirish so'raladi, so'ng bot/Mini
+        # App bilan BIR XIL evaluate_phone_reveal() orqali 2 ta bepul
+        # ko'rish tekshiriladi (/api/reveal-phone) - faqat ikkalasi ham
+        # tugagandan keyin pastdagi "Limit kerak" ogohlantirishi ko'rinadi.
         buy_next = f"/kabinet/limit?listing_id={l['id']}"
         buy_link = buy_next if tg_user else f"/login?next={urllib.parse.quote(buy_next, safe='')}"
-        phone_cta_html = (
-            f'<button type="button" class="sidebar-cta" style="width:100%;border:none;cursor:pointer;" '
-            f'onclick="document.getElementById(\'phoneLock\').classList.add(\'open\');this.style.display=\'none\';">'
-            f'{icon("phone", 16)} {t(lang,"sidebar_cta_view_phone")}</button>'
-            f'<div id="phoneLock" class="phone-lock paywall-alert">'
-            f'{icon("alert", 26)}'
-            f'<p class="phone-lock-text">{t(lang,"paywall_no_limit_msg")}</p>'
-            f'<a href="{buy_link}" class="paywall-cta">{t(lang,"kb_buy_limit")} →</a>'
-            f'</div>'
+        reveal_next = f"{request.url.path}?reveal=1"
+        login_href = f"/login?next={urllib.parse.quote(reveal_next, safe='')}"
+        logged_in_flag = "1" if tg_user else "0"
+        paywall_html = (
+            f'<div class="phone-lock paywall-alert open">{icon("alert", 26)}'
+            f'<p class="phone-lock-text">{esc_html(t(lang,"paywall_no_limit_msg"))}</p>'
+            f'<a href="{esc_html(buy_link)}" class="paywall-cta">{esc_html(t(lang,"kb_buy_limit"))} \u2192</a></div>'
         )
+        free_note_tpl = esc_html(t(lang, "phone_reveal_free_note", n="__N__"))
+        phone_icon_html = icon("phone", 16)
+        # MUHIM: data.phone/data.message - /api/reveal-phone javobidagi
+        # qiymatlar, innerHTML'ga qo'yishdan oldin escHtml() orqali albatta
+        # HTML-qochiriladi (tel: havolasidagi raqam uchun ham) - buni
+        # Python tomonida emas, JS'ning o'zida qilish SHART, chunki bu
+        # qiymatlar server javobi kelgandan keyin, brauzerda aniqlanadi.
+        phone_cta_html = f"""
+        <button type="button" id="phoneRevealBtn" class="sidebar-cta" style="width:100%;border:none;cursor:pointer;"
+          data-listing-id="{l['id']}" data-logged-in="{logged_in_flag}" data-login-href="{esc_html(login_href)}">
+          {phone_icon_html} {t(lang,"sidebar_cta_view_phone")}
+        </button>
+        <div id="phoneRevealResult"></div>
+        <script>
+        (function() {{
+          var btn = document.getElementById('phoneRevealBtn');
+          var resultEl = document.getElementById('phoneRevealResult');
+          if (!btn) return;
+          function escHtml(s) {{
+            return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+          }}
+          function showPaywall() {{
+            btn.style.display = 'none';
+            resultEl.innerHTML = {_json.dumps(paywall_html)};
+          }}
+          function showError(msg) {{
+            resultEl.innerHTML = '<div class="sidebar-note">' + escHtml(msg) + '</div>';
+          }}
+          function doReveal() {{
+            btn.disabled = true;
+            btn.style.opacity = '0.6';
+            fetch('/api/reveal-phone', {{
+              method: 'POST',
+              headers: {{'Content-Type': 'application/json'}},
+              body: JSON.stringify({{listing_id: parseInt(btn.dataset.listingId, 10)}}),
+            }}).then(function(r) {{ return r.json(); }}).then(function(data) {{
+              btn.disabled = false;
+              btn.style.opacity = '';
+              if (data.status === 'ok') {{
+                btn.style.display = 'none';
+                var noteHtml = '';
+                if (data.free_note_kind === 'free' && data.free_left !== null && data.free_left !== undefined) {{
+                  noteHtml = '<div class="sidebar-note">' + {_json.dumps(free_note_tpl)}.replace('__N__', data.free_left) + '</div>';
+                }}
+                resultEl.innerHTML = '<a href="tel:' + escHtml(data.phone) + '" class="sidebar-cta">{phone_icon_html} ' + escHtml(data.phone) + '</a>' + noteHtml;
+              }} else if (data.status === 'need_limit') {{
+                showPaywall();
+              }} else {{
+                showError(data.message || 'Xatolik yuz berdi.');
+              }}
+            }}).catch(function() {{
+              btn.disabled = false;
+              btn.style.opacity = '';
+              showError({_json.dumps(t(lang,"phone_reveal_network_error"))});
+            }});
+          }}
+          btn.addEventListener('click', function() {{
+            if (btn.dataset.loggedIn !== '1') {{
+              window.location.href = btn.dataset.loginHref;
+              return;
+            }}
+            doReveal();
+          }});
+          var params = new URLSearchParams(window.location.search);
+          if (params.get('reveal') === '1' && btn.dataset.loggedIn === '1') {{
+            doReveal();
+          }}
+        }})();
+        </script>
+        """
         sidebar_note_html = ""
 
     paid_badge = f'<span class="badge paid">{icon("bolt", 13)} {t(lang,"badge_top")}</span>' if (l.get("price_charged") or 0) > 0 else ""

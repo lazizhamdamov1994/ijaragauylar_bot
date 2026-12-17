@@ -78,16 +78,17 @@ def free_views_count() -> int:
     return int(get_setting("free_views_count"))
 
 
-def upsert_user(user_id: int, username, full_name, phone=None) -> bool:
+def upsert_user(user_id: int, username, full_name, phone=None, source: str = None) -> bool:
     """Foydalanuvchini yaratadi/yangilaydi. True qaytarsa - bu ENDI YARATILGAN
-    (haqiqatan YANGI) foydalanuvchi degani."""
+    (haqiqatan YANGI) foydalanuvchi degani. `source` faqat YANGI foydalanuvchi
+    yaratilganda signup_source ustuniga yoziladi ('bot' yoki 'site')."""
     conn = db()
     row = conn.execute("SELECT phone FROM users WHERE user_id = ?", (user_id,)).fetchone()
     is_new = row is None
     if row is None:
         conn.execute(
-            "INSERT INTO users (user_id, username, full_name, phone, created_at) VALUES (?, ?, ?, ?, ?)",
-            (user_id, username, full_name, phone, now_str()),
+            "INSERT INTO users (user_id, username, full_name, phone, created_at, signup_source) VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, username, full_name, phone, now_str(), source or "bot"),
         )
     else:
         conn.execute(

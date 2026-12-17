@@ -523,6 +523,11 @@ ADMIN_HTML = """<!DOCTYPE html>
         <div id="cat-bars" class="bars-list" style="margin-bottom:14px;"></div>
         <div class="funnel-row" id="source-row"></div>
       </div>
+      <div class="panel">
+        <h2>\U0001F310 Sayt orqali ro'yxatdan o'tish</h2>
+        <div class="panel-sub">Telegram Login orqali saytdan kirgan foydalanuvchilar &middot; jami</div>
+        <div class="funnel-row" id="site-signup-row"></div>
+      </div>
     </div>
   </div>
 
@@ -899,6 +904,14 @@ async function loadStats() {
     <div class="funnel-box"><div class="fb-val">${s.source_breakdown.web || 0}</div><div class="fb-label">\U0001F310 Sayt orqali</div></div>
     <div class="funnel-arrow">=</div>
     <div class="funnel-box"><div class="fb-val">${srcPct}%</div><div class="fb-label">Sayt ulushi</div></div>
+  `;
+  const sig = s.site_signup_stats || {total: 0, with_limit: 0, conversion_rate: 0};
+  document.getElementById('site-signup-row').innerHTML = `
+    <div class="funnel-box"><div class="fb-val">${sig.total}</div><div class="fb-label">\U0001F4DD Ro'yxatdan o'tgan</div></div>
+    <div class="funnel-arrow">\u2192</div>
+    <div class="funnel-box"><div class="fb-val">${sig.with_limit}</div><div class="fb-label">\U0001F511 Limit sotib olgan</div></div>
+    <div class="funnel-arrow">\u2192</div>
+    <div class="funnel-box"><div class="fb-val">${sig.conversion_rate}%</div><div class="fb-label">Konversiya</div></div>
   `;
 
   // Tashriflar KPI

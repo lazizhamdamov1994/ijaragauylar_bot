@@ -63,7 +63,8 @@ def init_schema() -> None:
     conn = db()
     conn.execute(
         """CREATE TABLE IF NOT EXISTS users (
-            user_id INTEGER PRIMARY KEY, username TEXT, full_name TEXT, phone TEXT, created_at TEXT)"""
+            user_id INTEGER PRIMARY KEY, username TEXT, full_name TEXT, phone TEXT, created_at TEXT,
+            signup_source TEXT DEFAULT 'bot')"""
     )
     conn.execute(
         """CREATE TABLE IF NOT EXISTS listings (
@@ -293,7 +294,7 @@ def migrate_schema() -> None:
         ("subscriptions", {"months": "INTEGER DEFAULT 1", "price_charged": "INTEGER", "target_listing_id": "INTEGER", "receipt_warning": "TEXT", "receipt_phash": "TEXT"}),
         ("valuation_payments", {"receipt_warning": "TEXT", "receipt_phash": "TEXT"}),
         ("boost_payments", {"receipt_warning": "TEXT", "receipt_phash": "TEXT"}),
-        ("users", {"free_views_used": "INTEGER DEFAULT 0", "bonus_views": "INTEGER DEFAULT 0", "referred_by": "INTEGER", "referral_bonus_given": "INTEGER DEFAULT 0"}),
+        ("users", {"free_views_used": "INTEGER DEFAULT 0", "bonus_views": "INTEGER DEFAULT 0", "referred_by": "INTEGER", "referral_bonus_given": "INTEGER DEFAULT 0", "signup_source": "TEXT DEFAULT 'bot'"}),
         ("listing_inquiries", {"sender_user_id": "INTEGER"}),
         ("moderators", {"is_super": "INTEGER DEFAULT 0"}),
         ("lucky_wheel_spins", {"prize_type": "TEXT DEFAULT 'none'"}),

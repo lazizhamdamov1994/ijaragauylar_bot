@@ -383,6 +383,16 @@ TRANSLATIONS = {
     },
     "sidebar_note_via_bot": {"uz": "Yoki bot orqali ko'ring", "ru": "\u0418\u043b\u0438 \u043f\u043e\u0441\u043c\u043e\u0442\u0440\u0438\u0442\u0435 \u0447\u0435\u0440\u0435\u0437 \u0431\u043e\u0442\u0430", "en": "Or view via the bot"},
     "sidebar_cta_view_phone": {"uz": "Uy egasi raqamini ko'rish", "ru": "\u041f\u043e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u043d\u043e\u043c\u0435\u0440 \u0432\u043b\u0430\u0434\u0435\u043b\u044c\u0446\u0430", "en": "View owner's phone number"},
+    "phone_reveal_free_note": {
+        "uz": "\U0001F381 Bu \u2014 sizning bepul ko'rishingiz. Yana {n} ta bepul ko'rishingiz qoldi.",
+        "ru": "\U0001F381 \u042d\u0442\u043e \u0432\u0430\u0448 \u0431\u0435\u0441\u043f\u043b\u0430\u0442\u043d\u044b\u0439 \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440. \u041e\u0441\u0442\u0430\u043b\u043e\u0441\u044c \u0435\u0449\u0451 {n}.",
+        "en": "\U0001F381 This was your free view. You have {n} free view(s) left.",
+    },
+    "phone_reveal_network_error": {
+        "uz": "Internet aloqasida xatolik. Qaytadan urinib ko'ring.",
+        "ru": "\u041e\u0448\u0438\u0431\u043a\u0430 \u0441\u0435\u0442\u0438. \u041f\u043e\u043f\u0440\u043e\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.",
+        "en": "Network error. Please try again.",
+    },
     "paywall_no_limit_msg": {
         "uz": "Kechirasiz, uy egasi raqamini ko'rish uchun sizda Limit mavjud emas. Uy egalari raqamlarini ko'rish uchun Bir oylik limit sotib oling:",
         "ru": "\u0418\u0437\u0432\u0438\u043d\u0438\u0442\u0435, \u0443 \u0432\u0430\u0441 \u043d\u0435\u0442 \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0433\u043e \u041b\u0438\u043c\u0438\u0442\u0430 \u0434\u043b\u044f \u043f\u0440\u043e\u0441\u043c\u043e\u0442\u0440\u0430 \u043d\u043e\u043c\u0435\u0440\u0430 \u0432\u043b\u0430\u0434\u0435\u043b\u044c\u0446\u0430. \u0427\u0442\u043e\u0431\u044b \u0432\u0438\u0434\u0435\u0442\u044c \u043d\u043e\u043c\u0435\u0440\u0430 \u0432\u043b\u0430\u0434\u0435\u043b\u044c\u0446\u0435\u0432, \u043a\u0443\u043f\u0438\u0442\u0435 \u043c\u0435\u0441\u044f\u0447\u043d\u044b\u0439 \u041b\u0438\u043c\u0438\u0442:",
