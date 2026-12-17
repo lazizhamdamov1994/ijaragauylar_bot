@@ -200,14 +200,13 @@ CTA_BANNER_TOP, CTA_BANNER_BOTTOM = 1560, 1750
 
 
 def _cta_lines() -> tuple:
-    """MUHIM (admin bilan kelishilgan): oldingi "TELEGRAM KANALIMIZDA"
-    matni raqam BEPUL va HAMMAGA ochiqdek taassurot qoldirar edi - bu
-    tekinga uy izlab kelib, hafsalasi pir bo'lgan odamlar oqimini
-    keltirib chiqargan. Endi raqam FAQAT Limit (obuna) egalariga
-    ko'rinishi ANIQ aytiladi - ishonchli (jiddiy xizmat taassuroti) va
-    filtr vazifasini bajaradi (tekinchi qidiruvchilar oldindan
-    elimlanadi)."""
-    return "RAQAM KANALIMIZDA", "LIMIT EGALARIGA KO'RINADI"
+    """MUHIM (admin ANIQ ko'rsatma berdi - avvalgi qarorga qasddan qaytish):
+    bu yerda ilgari "LIMIT EGALARIGA KO'RINADI" matni filtr vazifasini
+    bajargani uchun ATAYIN qo'yilgan edi (pastdagi eski izohga qarang - bu
+    izoh tarix sifatida saqlanmoqda). Admin shu haqda ogohlantirilgan va
+    shunga qaramay aynan "Uy egasi raqami Telegram kanalimizda" matnini
+    xohlaganini aniq tasdiqladi - shuning uchun endi shu qo'llaniladi."""
+    return "UY EGASI RAQAMI", "TELEGRAM KANALIMIZDA"
 
 
 def _gradient_fill(size: tuple, c0: tuple, c1: tuple, angle: int = 135) -> Image.Image:
@@ -393,7 +392,7 @@ def _draw_intro_frame(canvas: Image.Image, manzil: str, narx: str, xona: str = "
     # stikerining "premium shtamp" hissi endi shu bitta hero karta ichida
     # kichikroq "eyebrow" qator sifatida saqlanadi.
     title_text = "MAKLERSIZ UY"
-    title_font = _load_font(32)
+    title_font = _load_font(46)
     title_bbox = draw.textbbox((0, 0), title_text, font=title_font)
     title_h = title_bbox[3] - title_bbox[1]
 
