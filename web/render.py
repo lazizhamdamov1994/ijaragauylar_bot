@@ -294,9 +294,9 @@ TRANSLATIONS = {
     "nav_kabinet_title": {"uz": "Shaxsiy kabinet", "ru": "\u041b\u0438\u0447\u043d\u044b\u0439 \u043a\u0430\u0431\u0438\u043d\u0435\u0442", "en": "My account"},
     "login_title": {"uz": "Telegram orqali kirish", "ru": "\u0412\u0445\u043e\u0434 \u0447\u0435\u0440\u0435\u0437 Telegram", "en": "Log in with Telegram"},
     "login_desc": {
-        "uz": "Shaxsiy kabinetingizga kirish va Limit sotib olish uchun Telegram akkountingiz orqali tasdiqlang.",
-        "ru": "\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u0447\u0435\u0440\u0435\u0437 \u0441\u0432\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442 Telegram, \u0447\u0442\u043e\u0431\u044b \u0432\u043e\u0439\u0442\u0438 \u0432 \u043b\u0438\u0447\u043d\u044b\u0439 \u043a\u0430\u0431\u0438\u043d\u0435\u0442 \u0438 \u043a\u0443\u043f\u0438\u0442\u044c \u041b\u0438\u043c\u0438\u0442.",
-        "en": "Confirm with your Telegram account to access your dashboard and buy a Limit.",
+        "uz": "Shaxsiy kabinetingizga kirish uchun Telegram akkountingiz orqali tasdiqlang.",
+        "ru": "\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u0447\u0435\u0440\u0435\u0437 \u0441\u0432\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442 Telegram, \u0447\u0442\u043e\u0431\u044b \u0432\u043e\u0439\u0442\u0438 \u0432 \u043b\u0438\u0447\u043d\u044b\u0439 \u043a\u0430\u0431\u0438\u043d\u0435\u0442.",
+        "en": "Confirm with your Telegram account to access your dashboard.",
     },
     "kabinet_title": {"uz": "Shaxsiy kabinet", "ru": "\u041b\u0438\u0447\u043d\u044b\u0439 \u043a\u0430\u0431\u0438\u043d\u0435\u0442", "en": "My account"},
     "kb_limit_title": {"uz": "Limit holati", "ru": "\u0421\u0442\u0430\u0442\u0443\u0441 \u041b\u0438\u043c\u0438\u0442\u0430", "en": "Limit status"},
