@@ -776,7 +776,14 @@ RENTAL_TYPE_LABELS = {
 def render_listing_card(l: dict, favorited_ids: frozenset = frozenset()) -> str:
     photos = l.get("photos") or []
     img = photo_url(photos[0]) if photos else ""
-    img_html = f'<img src="{img}" alt="{esc_html(display_address(l))}" loading="lazy">' if img else f'<div class="lc-placeholder">{icon("home", 34)}</div>'
+    # MUHIM: alt="" ATAYIN bo'sh - manzil matni kartaning o'zida (lc-title)
+    # alohida ko'rsatiladi, shuning uchun rasm (masalan, Telegram fayl
+    # havolasi muddati tugab) yuklanmay qolsa, brauzer o'rniga uzun manzil
+    # matnini "chaqib" chiqarib, TOP/kategoriya nishonlari ustiga
+    # yopishtirib qo'ymaydi - onerror esa buzilgan rasm belgisi o'rniga
+    # ortidagi shimmer-fon ko'rinishini qoldiradi (keyingi badge/tugmalar
+    # hali ham ustida to'g'ri joylashadi).
+    img_html = f'<img src="{img}" alt="" loading="lazy" onerror="this.style.display=\'none\'">' if img else f'<div class="lc-placeholder">{icon("home", 34)}</div>'
     paid_badge = f'<span class="lc-badge lc-badge-fire">{icon("bolt", 13)} TOP</span>' if (l.get("price_charged") or 0) > 0 else ""
     cat = l.get("category")
     cat_badge = ""
@@ -837,7 +844,7 @@ def render_top_carousel_card(l: dict) -> str:
     narx/manzilni ta'kidlash uchun atayin soddalashtirilgan."""
     photos = l.get("photos") or []
     img = photo_url(photos[0]) if photos else ""
-    img_html = f'<img src="{img}" alt="{esc_html(display_address(l))}" loading="lazy">' if img else f'<div class="lc-placeholder">{icon("home", 34)}</div>'
+    img_html = f'<img src="{img}" alt="" loading="lazy" onerror="this.style.display=\'none\'">' if img else f'<div class="lc-placeholder">{icon("home", 34)}</div>'
     return f"""<a href="/uy/{l['id']}" class="top-carousel-card">
   <div class="tcc-photo">{img_html}</div>
   <span class="tcc-badge">{icon('bolt', 12)} TOP</span>

@@ -183,30 +183,28 @@
      aks holda qidiruv kartasidagi (hudud/xona) pastga ochiladigan
      dropdown ro'yxati ham shu yerda kesilib, pastki bo'limlar
      "tepasiga chiqib qolgandek" ko'rinardi. */
-  .hero-vivid { position: relative; padding: 56px 0 44px; }
-  .hero-blobs { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-  .blob { position: absolute; width: 480px; height: 480px; filter: blur(70px); opacity: .38; animation: blobFloat 18s ease-in-out infinite; }
-  .blob-1 { color: var(--brand); top: -210px; left: -160px; }
-  .blob-2 { color: var(--violet); top: -260px; right: -200px; width: 540px; height: 540px; animation-delay: -6s; }
-  .blob-3 { color: var(--gold); bottom: -280px; left: 30%; width: 460px; height: 460px; animation-delay: -11s; opacity: .35; }
-  @keyframes blobFloat {
-    0%, 100% { transform: translate(0, 0) scale(1); }
-    33% { transform: translate(18px, -14px) scale(1.04); }
-    66% { transform: translate(-14px, 10px) scale(0.98); }
-  }
-  @media (prefers-reduced-motion: reduce) { .blob { animation: none; } }
+  /* MUHIM (Airbnb uslubiga o'tish): avvalgi "jonli" (vivid) qahramon
+     bo'limida uchta rang-barang suzuvchi blob + gradient matn bor edi -
+     zamonaviy fintech/startup uslubiga yaqin, lekin Airbnb'ning tinch,
+     oq fon + bitta nozik aksentli professional ko'rinishiga zid edi.
+     Shuning uchun blob fon BUTUNLAY o'chirilgan (markup o'zi
+     pages.py'da qoladi, lekin shu qoida bilan ko'rinmaydi) va hero fon
+     tinch, deyarli oq (--bg-soft) holatga tushirilgan. */
+  .hero-vivid { position: relative; padding: 56px 0 44px; background: var(--bg-soft); }
+  .hero-blobs { display: none; }
   .hero-vivid-inner { position: relative; z-index: 1; }
   .hero-eyebrow {
     display: inline-flex; align-items: center; gap: 7px; background: #fff; border: 1px solid var(--line);
     border-radius: var(--radius-pill); padding: 7px 16px; font-size: 12.5px; font-weight: 700; color: var(--brand-dark);
     box-shadow: var(--shadow-xs); margin-bottom: 18px;
   }
+  /* Airbnb uslubi: gradient-bilan-"bo'yalgan" matn o'rniga oddiy qora
+     (--ink) sarlavha - tinchroq, professionalroq va har qanday fonda
+     100% o'qiladigan. */
   .hero-vivid-title {
     font-family: var(--font-display); font-size: clamp(30px, 4.6vw, 52px); font-weight: 800; letter-spacing: -1.4px;
-    line-height: 1.08; max-width: 760px; margin-bottom: 20px;
-    background: var(--grad-warm); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    line-height: 1.08; max-width: 760px; margin-bottom: 20px; color: var(--ink);
   }
-  @supports not (background-clip: text) { .hero-vivid-title { color: var(--brand); } }
   .hero-floating-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 30px; }
   .float-chip {
     display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: var(--radius-pill);
@@ -214,14 +212,15 @@
   }
   .float-chip:hover { transform: translateY(-2px); }
   .float-chip-warm { background: var(--brand-light); color: var(--brand-dark); }
-  .float-chip-cool { background: var(--violet-light); color: var(--violet); }
+  /* Avval binafsha (--violet) edi - endi neytral kulrang, chunki hero
+     endi faqat BITTA aksent rangdan (--brand) foydalanadi. */
+  .float-chip-cool { background: #fff; color: var(--ink-soft); border: 1px solid var(--line); }
   .float-chip-ghost { background: #fff; color: var(--ink-soft); border: 1px solid var(--line); }
 
   .search-card {
-    position: relative; background: rgba(255,255,255,.82); backdrop-filter: saturate(180%) blur(16px);
-    -webkit-backdrop-filter: saturate(180%) blur(16px);
+    position: relative; background: #fff;
     border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
-    border: 1px solid rgba(255,255,255,.6); padding: 18px 20px 20px;
+    border: 1px solid var(--line); padding: 18px 20px 20px;
   }
 
   /* ---- Ijara turi segmentlangan tab qatori ---- */
@@ -340,23 +339,23 @@
   .tcc-price { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; }
   .tcc-addr { font-size: 12px; font-weight: 500; opacity: .88; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* ============ BENTO STATISTIKA (3 ta rang-barang gradient karta) ============ */
+  /* ============ STATISTIKA QATORI (Airbnb uslubi: avval 3 ta to'q
+     rang-barang gradient "bento" karta edi - endi bitta tinch, neytral
+     uslub: oq fon, nozik chegara, aksent rang FAQAT ikonka doirasida) ============ */
   .bento-stats { padding: 26px 0 4px; }
   .bento-stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
   .bento-card {
     position: relative; overflow: hidden; border-radius: var(--radius-lg); padding: 22px 20px;
-    color: #fff; transition: transform .25s var(--ease), box-shadow .25s var(--ease);
+    background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow-sm); color: var(--ink);
+    transition: transform .25s var(--ease), box-shadow .25s var(--ease);
   }
-  .bento-card:hover { transform: translateY(-4px); }
-  .bento-card.bento-warm { background: var(--grad-warm); box-shadow: 0 14px 30px rgba(255,59,92,.22); }
-  .bento-card.bento-cool { background: var(--grad-cool); box-shadow: 0 14px 30px rgba(37,99,235,.22); }
-  .bento-card.bento-gold { background: linear-gradient(135deg, #D6960B, #F2B705); box-shadow: 0 14px 30px rgba(214,150,11,.22); }
+  .bento-card:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
   .bento-icon {
-    width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.22);
+    width: 40px; height: 40px; border-radius: 12px; background: var(--brand-light); color: var(--brand-dark);
     display: flex; align-items: center; justify-content: center; margin-bottom: 14px;
   }
-  .bento-card .num { font-size: 27px; font-weight: 800; letter-spacing: -0.5px; }
-  .bento-card .lbl { font-size: 12.5px; font-weight: 600; opacity: .92; margin-top: 2px; }
+  .bento-card .num { font-size: 27px; font-weight: 800; letter-spacing: -0.5px; color: var(--ink); }
+  .bento-card .lbl { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 2px; }
   @media (max-width: 640px) {
     .bento-stats-grid { grid-template-columns: 1fr 1fr; }
     .bento-card { padding: 16px 14px; }
@@ -366,10 +365,14 @@
   }
 
   /* ============ INSTAGRAM BANNER ============ */
+  /* Avval 5 bosqichli "to'liq kamalak" Instagram gradienti edi - Airbnb
+     uslubidagi tinchroq sahifada bu haddan tashqari shovqinli ko'rinardi,
+     shuning uchun rasmiy Instagram brendining o'zidagi ikki yumshoqroq
+     uchiga (binafsha->pushti) tushirildi. */
   .insta-banner {
     display: flex; align-items: center; gap: 14px; margin-top: 14px; padding: 16px 20px;
     border-radius: var(--radius-lg); text-decoration: none; color: #fff;
-    background: linear-gradient(135deg, #4f5bd5, #962fbf, #d62976, #fa7e1e, #feda75);
+    background: linear-gradient(135deg, #833AB4, #E1306C);
     box-shadow: var(--shadow-sm); transition: transform .2s var(--ease), box-shadow .2s var(--ease);
   }
   .insta-banner:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
@@ -453,7 +456,7 @@
   .listing-card:hover { transform: translateY(-7px); }
   html.js .listing-card.is-visible:hover { transform: translateY(-7px); }
   .lc-photo {
-    position: relative; aspect-ratio: 1/1; overflow: hidden; border-radius: var(--radius); margin-bottom: 12px;
+    position: relative; aspect-ratio: 4/3; overflow: hidden; border-radius: var(--radius); margin-bottom: 12px;
     transition: box-shadow .35s var(--ease);
     /* Rasm yuklanayotganda "shimmer" effekti - rasm o'zi ustiga tushgach
        (opak bo'lgani uchun) bu fon ko'rinmay qoladi, shuning uchun qo'shimcha
