@@ -638,8 +638,18 @@
     aspect-ratio: 4/3; background: var(--bg-soft); scrollbar-width: none; -webkit-overflow-scrolling: touch;
   }
   .gallery-scroll::-webkit-scrollbar { display: none; }
-  .gallery-scroll.gs-empty { display: flex; align-items: center; justify-content: center; flex-direction: column; color: var(--muted); }
-  .gs-slide { flex: 0 0 100%; scroll-snap-align: start; width: 100%; height: 100%; }
+  /* Rasmsiz e'lon uchun bo'sh kulrang quti o'rniga - kartalardagi bilan BIR
+     XIL yumshoq pushti-krem gradient fon (lc-placeholder bilan izchil,
+     "nosoz" emas, ATAYIN shunday ko'rinadi). */
+  .gallery-scroll.gs-empty {
+    display: flex; align-items: center; justify-content: center; flex-direction: column; color: var(--muted);
+    background: linear-gradient(135deg,#FFEBEF,#FFF6F2);
+  }
+  .gallery-scroll.gs-empty svg { opacity: .55; }
+  /* Fon - agar shu slayddagi bitta rasm yuklanmay qolsa (masalan ko'p
+     rasmli e'londa faqat bittasi muddati o'tgan bo'lsa), bo'sh oq joy
+     o'rniga shu yumshoq gradient ko'rinib qoladi. */
+  .gs-slide { flex: 0 0 100%; scroll-snap-align: start; width: 100%; height: 100%; background: linear-gradient(135deg,#FFEBEF,#FFF6F2); }
   .gs-slide img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
   .gs-dots { position: absolute; bottom: 14px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
   .gs-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.55); transition: all .2s var(--ease); }

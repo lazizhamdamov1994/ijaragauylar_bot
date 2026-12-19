@@ -577,7 +577,11 @@ def listing_detail(request: Request, listing_id: int):
 
     # ---- Svayp qilinadigan (mobil uchun tabiiy touch-swipe) rasm galereyasi + Lightbox ----
     if photo_urls:
-        slides = "".join(f'<div class="gs-slide"><img src="{u}" alt="{esc_html(addr)}" loading="{"eager" if i==0 else "lazy"}" onclick="openLightbox({i})"></div>' for i, u in enumerate(photo_urls))
+        # MUHIM: alt="" ATAYIN bo'sh (phase-1'dagi render_listing_card()
+        # bilan bir xil sabab - Telegram fayl havolasi muddati tugab rasm
+        # yuklanmay qolsa, brauzer manzil matnini strelka/hisoblagich
+        # tugmalari ustiga "chaqib" chiqarib yubormasligi uchun).
+        slides = "".join(f'<div class="gs-slide"><img src="{u}" alt="" loading="{"eager" if i==0 else "lazy"}" onclick="openLightbox({i})" onerror="this.style.display=\'none\'"></div>' for i, u in enumerate(photo_urls))
         dots = "".join(f'<span class="gs-dot{" active" if i==0 else ""}"></span>' for i in range(len(photo_urls))) if len(photo_urls) > 1 else ""
         counter = f'<div class="gs-counter">1 / {len(photo_urls)}</div>' if len(photo_urls) > 1 else ""
         arrows = ""
@@ -592,7 +596,7 @@ def listing_detail(request: Request, listing_id: int):
         {arrows}
         {expand_btn}
         <div class="gs-dots" id="gsDots">{dots}</div>"""
-        lightbox_slides = "".join(f'<div class="lb-slide"><img src="{u}" alt="{esc_html(addr)}"></div>' for u in photo_urls)
+        lightbox_slides = "".join(f'<div class="lb-slide"><img src="{u}" alt="" onerror="this.style.display=\'none\'"></div>' for u in photo_urls)
         lightbox_nav = ""
         if len(photo_urls) > 1:
             lightbox_nav = (
