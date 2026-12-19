@@ -975,3 +975,24 @@
   .form-success-screen .fs-icon { width: 74px; height: 74px; border-radius: 50%; background: #E7F6EC; color: #1A7A3C; display: flex; align-items: center; justify-content: center; margin: 0 auto 18px; }
   .form-success-screen h2 { font-size: 21px; font-weight: 800; margin-bottom: 8px; }
   .form-success-screen p { font-size: 14px; color: var(--muted); max-width: 400px; margin: 0 auto; }
+
+  /* ============ /login (Telegram orqali kirish) ============ */
+  .auth-wrap { max-width: 440px; padding-top: 64px; padding-bottom: 100px; }
+  .auth-card {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg);
+    box-shadow: var(--shadow); padding: 40px 32px 36px; text-align: center;
+  }
+  .auth-icon {
+    width: 52px; height: 52px; border-radius: 50%; background: var(--brand-light); color: var(--brand-dark);
+    display: flex; align-items: center; justify-content: center; margin: 0 auto 20px;
+  }
+  .auth-title { font-family: var(--font-display); font-size: 24px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 10px; }
+  .auth-desc { color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 28px; }
+  .auth-widget-mount { position: relative; display: flex; justify-content: center; min-height: 46px; }
+  .auth-widget-skel {
+    position: absolute; inset: 0; border-radius: var(--radius-pill);
+    background: linear-gradient(100deg, var(--bg-soft) 28%, #EEF0F4 50%, var(--bg-soft) 72%);
+    background-size: 220% 100%; animation: lcShimmer 1.8s linear infinite; z-index: 0;
+  }
+  .auth-widget-mount iframe { position: relative; z-index: 1; }
+  @media (max-width: 640px) { .auth-card { padding: 32px 22px 28px; } }

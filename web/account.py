@@ -88,15 +88,31 @@ def login_page(request: Request, next: str = Query("/kabinet")):
         next = "/kabinet"
     auth_url = f"{SITE_URL}/auth/telegram-callback?next={urllib.parse.quote(next, safe='')}"
     head = render_head(t(lang, "login_title"), t(lang, "login_desc"), "/login", lang=lang, noindex=True)
+    # MUHIM (Airbnb uslubiga o'tish, 3-bosqich): avval bu sahifa faqat
+    # sarlavha+matn+vidjet edi, hech qanday konteyner/karta yo'q edi - juda
+    # "yalang'och" ko'rinardi. Endi markazlashgan oq karta (bosh sahifa va
+    # kabinetdagi bilan BIR XIL `--shadow`/`--radius-lg` tokenlari) +
+    # brendni ta'kidlovchi aksent-ikonka doirasi qo'shildi. Vidjet skripti
+    # tashqi (telegram.org) manbadan tugma-iframe'ni asinxron tarzda o'zi
+    # yaratadi - shu sababli `.auth-widget-skel` (karta uchun ishlatilayotgan
+    # BIR XIL "shimmer" animatsiyasi) vidjet konteyneri ORQASIDA, mutlaq
+    # joylashuvda turadi: vidjet yuklangach uning iframe'i tepasida ko'rinadi
+    # (ustiga chiqadi), hali yuklanmagan bo'lsa bo'sh/sinib qolgandek emas,
+    # atayin kutilayotgandek ko'rinadi. Matn (title/desc) o'zgarmadi -
+    # tarjima qiymatlariga tegilmadi.
     body = f"""<body>
 {render_header(lang, "/login")}
-<main class="wrap" style="max-width:420px;padding-top:60px;padding-bottom:90px;text-align:center;">
-  <h1 style="font-family:var(--font-display);font-size:26px;margin-bottom:10px;">{t(lang,'login_title')}</h1>
-  <p style="color:var(--muted);font-size:14px;margin-bottom:28px;">{t(lang,'login_desc')}</p>
-  <div style="display:flex;justify-content:center;">
-    <script async src="https://telegram.org/js/telegram-widget.js?22"
-      data-telegram-login="{BOT_USERNAME}" data-size="large" data-radius="12"
-      data-auth-url="{auth_url}" data-request-access="write"></script>
+<main class="wrap auth-wrap">
+  <div class="auth-card">
+    <div class="auth-icon">{icon('send', 22)}</div>
+    <h1 class="auth-title">{t(lang,'login_title')}</h1>
+    <p class="auth-desc">{t(lang,'login_desc')}</p>
+    <div class="auth-widget-mount">
+      <div class="auth-widget-skel" aria-hidden="true"></div>
+      <script async src="https://telegram.org/js/telegram-widget.js?22"
+        data-telegram-login="{BOT_USERNAME}" data-size="large" data-radius="12"
+        data-auth-url="{auth_url}" data-request-access="write"></script>
+    </div>
   </div>
 </main>
 {render_footer(lang)}
