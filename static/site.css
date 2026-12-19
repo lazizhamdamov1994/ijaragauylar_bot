@@ -1014,4 +1014,13 @@
     background-size: 220% 100%; animation: lcShimmer 1.8s linear infinite; z-index: 0;
   }
   .auth-widget-mount iframe { position: relative; z-index: 1; }
+  .auth-divider { display: flex; align-items: center; gap: 12px; margin: 22px 0; color: var(--muted); font-size: 13px; }
+  .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .auth-google-btn {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    height: 46px; border: 1px solid var(--line); border-radius: var(--radius-pill);
+    background: #fff; color: var(--ink); font-weight: 600; font-size: 14.5px;
+    text-decoration: none; transition: background 0.15s, border-color 0.15s;
+  }
+  .auth-google-btn:hover { background: var(--bg-soft); border-color: #D7DAE0; }
   @media (max-width: 640px) { .auth-card { padding: 32px 22px 28px; } }

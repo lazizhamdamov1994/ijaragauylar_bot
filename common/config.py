@@ -40,6 +40,13 @@ DASH_USER = os.getenv("DASHBOARD_USERNAME", "admin")
 DASH_PASS = os.getenv("DASHBOARD_PASSWORD", "")
 INSTAGRAM_URL = os.getenv("INSTAGRAM_URL", "https://www.instagram.com/ijaraga_uylar.uz/")
 
+# ---- Google orqali kirish ("Sign in with Google") ----
+# Google Cloud Console > "Clients"da yaratilgan OAuth Web client'ning
+# ID/Secret'i - ikkalasi ham bo'lmasa, /login sahifasida Google tugmasi
+# ko'rsatilmaydi (faqat Telegram orqali kirish ishlaydi, eskicha).
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+
 # ---- Baza va limitlar ----
 DB_PATH = os.getenv("DB_PATH", "elonlar.db")
 MAX_DAILY_LISTINGS = int(os.getenv("MAX_DAILY_LISTINGS", "5"))

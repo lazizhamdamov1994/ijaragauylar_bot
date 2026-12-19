@@ -298,6 +298,8 @@ TRANSLATIONS = {
         "ru": "\u041f\u043e\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u0435 \u0447\u0435\u0440\u0435\u0437 \u0441\u0432\u043e\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442 Telegram, \u0447\u0442\u043e\u0431\u044b \u0432\u043e\u0439\u0442\u0438 \u0432 \u043b\u0438\u0447\u043d\u044b\u0439 \u043a\u0430\u0431\u0438\u043d\u0435\u0442.",
         "en": "Confirm with your Telegram account to access your dashboard.",
     },
+    "auth_or": {"uz": "yoki", "ru": "\u0438\u043b\u0438", "en": "or"},
+    "auth_google_btn": {"uz": "Google orqali kirish", "ru": "\u0412\u043e\u0439\u0442\u0438 \u0447\u0435\u0440\u0435\u0437 Google", "en": "Sign in with Google"},
     "kabinet_title": {"uz": "Shaxsiy kabinet", "ru": "\u041b\u0438\u0447\u043d\u044b\u0439 \u043a\u0430\u0431\u0438\u043d\u0435\u0442", "en": "My account"},
     "kb_limit_title": {"uz": "Limit holati", "ru": "\u0421\u0442\u0430\u0442\u0443\u0441 \u041b\u0438\u043c\u0438\u0442\u0430", "en": "Limit status"},
     "kb_limit_active": {

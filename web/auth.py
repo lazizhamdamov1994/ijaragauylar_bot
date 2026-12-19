@@ -1,6 +1,9 @@
 """
 Autentifikatsiya - ADMIN PANEL uchun oddiy parol (HTTP Basic) va veb-sayt
-foydalanuvchilari uchun Telegram Login Widget orqali kirish (shaxsiy kabinet).
+foydalanuvchilari uchun Telegram Login Widget HAMDA Google ("Sign in with
+Google") orqali kirish (shaxsiy kabinet) - ikkalasi ham BIR XIL sessiya
+tokeniga (create_session_token) tushadi, shuning uchun kabinet/paywall
+kodi foydalanuvchi qaysi usul bilan kirganiga qarab farq qilmaydi.
 """
 import base64
 import hashlib
@@ -10,12 +13,13 @@ import time
 import urllib.parse
 from collections import defaultdict
 
+import httpx
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 import json as _json
 
-from common.config import BOT_TOKEN, DASH_PASS, DASH_USER, SESSION_COOKIE, SESSION_MAX_AGE, SESSION_SECRET
+from common.config import BOT_TOKEN, DASH_PASS, DASH_USER, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_COOKIE, SESSION_MAX_AGE, SESSION_SECRET
 from common.db import is_subscribed
 
 # MUHIM: bot/'dan import (boshqa web/ fayllaridagi bilan bir xil, izohi
@@ -197,6 +201,77 @@ def verify_webapp_init_data(init_data: str, max_age_seconds: int = 86400):
     if not user.get("id"):
         return None
     return user
+
+
+# ============================= GOOGLE ("SIGN IN WITH GOOGLE") =============================
+#
+# Bizning butun tizim (kabinet, paywall/Limit, e'lon egaligi va h.k.)
+# foydalanuvchini BITTA butun son `user_id` orqali taniydi - odatda bu
+# Telegram'ning o'z ID'si. Google orqali kirgan odamning Telegram ID'si
+# yo'q, shuning uchun Google hisobining barqaror "sub" (subject)
+# maydonidan DETERMINISTIK (har safar BIR XIL natija beradigan),
+# har doim MANFIY (shu bilan haqiqiy Telegram ID'lari - ular doim musbat -
+# bilan HECH QACHON to'qnashmaydigan) sintetik ID yasaymiz. Alohida
+# "google_sub -> user_id" moslashtirish jadvali SHART EMAS - xohlagan
+# vaqtda "sub"dan qayta hisoblab topish mumkin.
+GOOGLE_AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_ENDPOINT = "https://openidconnect.googleapis.com/v1/userinfo"
+
+
+def google_sub_to_user_id(sub: str) -> int:
+    digest = hashlib.sha256(f"google-oauth-sub:{sub}".encode()).digest()
+    n = int.from_bytes(digest[:8], "big") & 0x7FFFFFFFFFFFFFFF  # 63 bitli ishorasiz son
+    return -n - 1  # har doim manfiy - Telegram user_id (doim musbat) bilan to'qnashmaydi
+
+
+def build_google_auth_url(redirect_uri: str, next_path: str) -> str:
+    params = {
+        "client_id": GOOGLE_CLIENT_ID,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": next_path,
+        "access_type": "online",
+        "prompt": "select_account",
+    }
+    return f"{GOOGLE_AUTH_ENDPOINT}?{urllib.parse.urlencode(params)}"
+
+
+async def exchange_google_code(code: str, redirect_uri: str):
+    """`code`ni Google'ning token endpointida foydalanuvchi ma'lumotiga
+    (sub/email/name) almashtiradi. Muvaffaqiyatsiz bo'lsa - None."""
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            token_resp = await client.post(
+                GOOGLE_TOKEN_ENDPOINT,
+                data={
+                    "code": code,
+                    "client_id": GOOGLE_CLIENT_ID,
+                    "client_secret": GOOGLE_CLIENT_SECRET,
+                    "redirect_uri": redirect_uri,
+                    "grant_type": "authorization_code",
+                },
+            )
+            if token_resp.status_code != 200:
+                return None
+            access_token = token_resp.json().get("access_token")
+            if not access_token:
+                return None
+            info_resp = await client.get(
+                GOOGLE_USERINFO_ENDPOINT,
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if info_resp.status_code != 200:
+                return None
+            info = info_resp.json()
+    except Exception:
+        return None
+    if not info.get("sub"):
+        return None
+    return info
 
 
 def create_session_token(uid: int, first_name: str, username: str) -> str:

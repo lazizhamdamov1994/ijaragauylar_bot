@@ -11,7 +11,7 @@ import httpx
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from common.config import ADMIN_IDS, BOT_TOKEN, BOT_USERNAME, CARD_HOLDER, CHANNEL_ID, SESSION_COOKIE, SESSION_MAX_AGE, SITE_URL
+from common.config import ADMIN_IDS, BOT_TOKEN, BOT_USERNAME, CARD_HOLDER, CHANNEL_ID, GOOGLE_CLIENT_ID, SESSION_COOKIE, SESSION_MAX_AGE, SITE_URL
 from common.db import (
     LISTING_EDITABLE_FIELDS,
     db,
@@ -28,7 +28,7 @@ from common.db import (
     update_listing_fields,
 )
 
-from web.auth import create_session_token, get_current_tg_user, is_web_subscribed, verify_telegram_auth, verify_webapp_init_data
+from web.auth import build_google_auth_url, create_session_token, exchange_google_code, get_current_tg_user, google_sub_to_user_id, is_web_subscribed, verify_telegram_auth, verify_webapp_init_data
 from common.districts import current_usd_to_som_rate, format_price_dual
 from web.listings_data import current_card_number, current_subscription_days, current_subscription_price
 from web.pages import notify_telegram, telegram_upload_photos
@@ -87,6 +87,7 @@ def login_page(request: Request, next: str = Query("/kabinet")):
     if not next.startswith("/") or next.startswith("//"):
         next = "/kabinet"
     auth_url = f"{SITE_URL}/auth/telegram-callback?next={urllib.parse.quote(next, safe='')}"
+    google_url = f"/auth/google-login?next={urllib.parse.quote(next, safe='')}"
     head = render_head(t(lang, "login_title"), t(lang, "login_desc"), "/login", lang=lang, noindex=True)
     # MUHIM (Airbnb uslubiga o'tish, 3-bosqich): avval bu sahifa faqat
     # sarlavha+matn+vidjet edi, hech qanday konteyner/karta yo'q edi - juda
@@ -113,6 +114,16 @@ def login_page(request: Request, next: str = Query("/kabinet")):
         data-telegram-login="{BOT_USERNAME}" data-size="large" data-radius="12"
         data-auth-url="{auth_url}" data-request-access="write"></script>
     </div>
+    {f'''<div class="auth-divider"><span>{t(lang,"auth_or")}</span></div>
+    <a class="auth-google-btn" href="{google_url}">
+      <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+        <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.9 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/>
+        <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 7.1 29.6 5 24 5 16.3 5 9.6 9.3 6.3 14.7z"/>
+        <path fill="#4CAF50" d="M24 44c5.5 0 10.4-1.9 14.1-5.1l-6.5-5.5C29.6 35 26.9 36 24 36c-5.3 0-9.7-3.1-11.2-7.9l-6.6 5.1C9.5 39.5 16.2 44 24 44z"/>
+        <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.2 5.6l6.5 5.5C40.9 36.9 44 31.1 44 24c0-1.3-.1-2.7-.4-3.5z"/>
+      </svg>
+      <span>{t(lang,'auth_google_btn')}</span>
+    </a>''' if GOOGLE_CLIENT_ID else ''}
   </div>
 </main>
 {render_footer(lang)}
@@ -134,6 +145,39 @@ async def telegram_auth_callback(request: Request):
         raise HTTPException(status_code=400, detail="Noto'g'ri ma'lumot.")
     upsert_user(uid, params.get("username", ""), params.get("first_name", ""), source="site")
     token = create_session_token(uid, params.get("first_name", ""), params.get("username", ""))
+    resp = RedirectResponse(next_url, status_code=302)
+    resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_MAX_AGE, httponly=True, secure=True, samesite="lax")
+    return resp
+
+
+@router.get("/auth/google-login")
+async def google_login(next: str = Query("/kabinet")):
+    if not GOOGLE_CLIENT_ID:
+        raise HTTPException(status_code=503, detail="Google orqali kirish hali sozlanmagan.")
+    if not next.startswith("/") or next.startswith("//"):
+        next = "/kabinet"
+    redirect_uri = f"{SITE_URL}/auth/google-callback"
+    return RedirectResponse(build_google_auth_url(redirect_uri, next), status_code=302)
+
+
+@router.get("/auth/google-callback")
+async def google_auth_callback(request: Request):
+    params = dict(request.query_params)
+    next_url = params.get("state") or "/kabinet"
+    if not next_url.startswith("/") or next_url.startswith("//"):
+        next_url = "/kabinet"
+    code = params.get("code")
+    if not code:
+        raise HTTPException(status_code=400, detail="Google orqali tasdiqlash bekor qilindi.")
+    redirect_uri = f"{SITE_URL}/auth/google-callback"
+    info = await exchange_google_code(code, redirect_uri)
+    if not info:
+        raise HTTPException(status_code=403, detail="Google orqali tasdiqlash muvaffaqiyatsiz tugadi. Qaytadan urinib ko'ring.")
+    uid = google_sub_to_user_id(info["sub"])
+    email = info.get("email", "")
+    name = info.get("name") or email
+    upsert_user(uid, email, name, source="google")
+    token = create_session_token(uid, name, email)
     resp = RedirectResponse(next_url, status_code=302)
     resp.set_cookie(SESSION_COOKIE, token, max_age=SESSION_MAX_AGE, httponly=True, secure=True, samesite="lax")
     return resp
