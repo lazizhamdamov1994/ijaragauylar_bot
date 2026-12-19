@@ -227,6 +227,36 @@ def cleanup_stuck_group_listings(stale_minutes: int = 10) -> int:
     return len(rows)
 
 
+def backfill_student_group_source() -> int:
+    """`source='student_group'` ustuni (va uni save_quick_listing()'ga
+    qo'shish) kiritilishidan OLDIN yaratilgan guruh e'lonlari hali ham
+    source='bot' (standart) holida qolgan - shuning uchun
+    web/listings_data.py'ning yangi chiqarib tashlash filtridan "qochib"
+    saytda ko'rinishda davom etadi. Buni ORQAGA QARAB tuzatish mumkin:
+    is_quick=1 bo'lgan yozuvlarni FAQAT ikkita joy yaratadi -
+    bot/flow_quick.py ("Tezkor e'lon", FAQAT admin/moderator kira oladi -
+    quick_entry()dagi is_staff() tekshiruvi) va bot/flow_student_group.py
+    (guruhdagi HAR QANDAY a'zoning oddiy xabaridan, avtomatik). Demak:
+    is_quick=1 BO'LIB, egasi (user_id) na admin, na moderator bo'lsa -
+    bu albatta guruhdan kelgan, chunki oddiy foydalanuvchi "Tezkor
+    e'lon"ga kira olmaydi. Bot har ishga tushganda shu mantiq bilan eski
+    yozuvlarni to'g'rilaydi (bir marta to'g'rilangandan keyin qayta-qayta
+    chaqirish xavfsiz - allaqachon belgilanganlarni qayta tegmaydi)."""
+    conn = db()
+    staff_ids = set(ADMIN_IDS)
+    staff_ids.update(r["user_id"] for r in conn.execute("SELECT user_id FROM extra_admins").fetchall())
+    staff_ids.update(r["user_id"] for r in conn.execute("SELECT user_id FROM moderators").fetchall())
+    rows = conn.execute(
+        "SELECT id, user_id FROM listings WHERE is_quick = 1 AND COALESCE(source,'bot') != 'student_group'"
+    ).fetchall()
+    to_fix = [row["id"] for row in rows if row["user_id"] not in staff_ids]
+    if to_fix:
+        conn.executemany("UPDATE listings SET source = 'student_group' WHERE id = ?", [(i,) for i in to_fix])
+        conn.commit()
+    conn.close()
+    return len(to_fix)
+
+
 def get_listing(listing_id: int):
     conn = db()
     row = conn.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()

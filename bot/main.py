@@ -85,12 +85,16 @@ def main():
 
     init_db()
     seed_district_aliases()
-    # MUHIM: bot jarayoni oldingi marta to'xtaganda (masalan server qayta
-    # ishga tushganda) guruhga yozilayotgan biror e'lon sessiyasi hali
-    # tugamagan bo'lishi mumkin edi - shu sababli "Aniqlanmagan" manzilli,
-    # yakuniy tekshiruvdan o'tmagan yozuvlar saytda abadiy qolib ketishi
-    # mumkin (izohi: bot/db.py: cleanup_stuck_group_listings()). Har safar
-    # ishga tushganda shunday "yetim" yozuvlarni tozalaymiz.
+    # MUHIM: `source='student_group'` ustuni qo'shilishidan OLDIN
+    # yaratilgan guruh e'lonlari hali ham source='bot' holida qolgan -
+    # shularni orqaga qarab to'g'rilaymiz (izohi: bot/db.py:
+    # backfill_student_group_source()), SHUNDAN KEYIN "Aniqlanmagan"
+    # yetim yozuvlarni tozalaymiz, chunki bot jarayoni oldingi marta
+    # to'xtaganda (masalan server qayta ishga tushganda) guruhga
+    # yozilayotgan biror e'lon sessiyasi hali tugamagan bo'lishi mumkin
+    # edi (izohi: bot/db.py: cleanup_stuck_group_listings()). Har safar
+    # ishga tushganda shunday yozuvlarni tozalaymiz.
+    backfill_student_group_source()
     cleanup_stuck_group_listings()
     persistence = PicklePersistence(filepath="bot_persistence.pkl")
     app = (
