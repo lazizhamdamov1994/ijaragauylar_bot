@@ -52,7 +52,7 @@
     z-index: 2147483647; pointer-events: none;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; overflow-x: hidden; }
   h1, h2, h3, .brand, .footer-brand, .side-brand { font-family: var(--font-display); }
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -452,7 +452,7 @@
   /* ============ LISTING CARDS ============ */
   .listing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 34px 24px; }
   @media (max-width: 640px) { .listing-grid { grid-template-columns: 1fr; gap: 20px; } }
-  .listing-card { cursor: pointer; transition: transform .35s var(--ease); }
+  .listing-card { cursor: pointer; transition: transform .35s var(--ease); min-width: 0; }
   .listing-card:hover { transform: translateY(-7px); }
   html.js .listing-card.is-visible:hover { transform: translateY(-7px); }
   .lc-photo {
