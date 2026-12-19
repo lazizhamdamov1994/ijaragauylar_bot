@@ -26,7 +26,10 @@ def _sitemap_alt_links(base: str, path: str) -> str:
 @router.get("/sitemap.xml")
 def sitemap():
     conn = db()
-    rows = conn.execute("SELECT id, created_at FROM listings WHERE status='approved' AND COALESCE(expired,0)=0").fetchall()
+    rows = conn.execute(
+        "SELECT id, created_at FROM listings WHERE status='approved' AND COALESCE(expired,0)=0 "
+        "AND COALESCE(source,'bot') != 'student_group'"
+    ).fetchall()
     conn.close()
     base = SITE_URL or ""
     urls = [

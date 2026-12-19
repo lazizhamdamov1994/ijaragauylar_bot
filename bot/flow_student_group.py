@@ -425,6 +425,7 @@ async def on_student_group_message(update: Update, context: ContextTypes.DEFAULT
                 listing_id = save_quick_listing(
                     user.id, user.username, user.full_name,
                     fields["telefon"], fields["manzil"], fields["narx"], text, photos_so_far,
+                    source="student_group",
                 )
                 update_listing_status(listing_id, "approved", channel_msg_id=message.message_id)
             except Exception:

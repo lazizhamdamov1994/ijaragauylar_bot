@@ -163,19 +163,22 @@ def minutes_since_last_listing(user_id: int):
     return (datetime.now() - last).total_seconds() / 60
 
 
-def save_quick_listing(user_id: int, username, full_name, telefon: str, manzil: str, narx: str, raw_text: str, rasmlar: list, xona: str = "") -> int:
+def save_quick_listing(user_id: int, username, full_name, telefon: str, manzil: str, narx: str, raw_text: str, rasmlar: list, xona: str = "", source: str = "bot") -> int:
     """Admin uchun tezkor rejim: OLX'dan ko'chirilgan matn HECH QANDAY o'zgartirishsiz,
     aynan o'zi saqlanadi va kanalga shu holicha (branding qo'shilmasdan) chiqadi.
     Manzil va narx endi MAJBURIY - shu ikkisi tufayli tezkor e'lonlar ham saytda
     aniq manzili va narxi bilan (lite shablonda) to'g'ri ko'rinadi. Xona (ixtiyoriy,
-    odatda AI orqali matndan aniqlanadi) - saytdagi xonalar soni filtri uchun."""
+    odatda AI orqali matndan aniqlanadi) - saytdagi xonalar soni filtri uchun.
+    `source` - talabalar guruhidan (bot/flow_student_group.py) kelgan e'lonlarni
+    "student_group" deb belgilash uchun (web/listings_data.py bu e'lonlarni
+    umumiy sayt bo'limlaridan chiqarib tashlaydi - alohida auditoriya)."""
     conn = db()
     cur = conn.execute(
         """INSERT INTO listings
             (user_id, username, full_name, manzil, moljal, kimlarga, xona, qulaylik, narx,
-             telefon, photos, price_charged, status, is_quick, raw_text, created_at)
-           VALUES (?, ?, ?, ?, '', '', ?, '', ?, ?, ?, 0, 'pending', 1, ?, ?)""",
-        (user_id, username, full_name, manzil, xona, narx, telefon, json.dumps(rasmlar), raw_text, now_str()),
+             telefon, photos, price_charged, status, is_quick, raw_text, created_at, source)
+           VALUES (?, ?, ?, ?, '', '', ?, '', ?, ?, ?, 0, 'pending', 1, ?, ?, ?)""",
+        (user_id, username, full_name, manzil, xona, narx, telefon, json.dumps(rasmlar), raw_text, now_str(), source),
     )
     conn.commit()
     listing_id = cur.lastrowid
@@ -215,7 +218,7 @@ def cleanup_stuck_group_listings(stale_minutes: int = 10) -> int:
     threshold = (datetime.now() - timedelta(minutes=stale_minutes)).strftime("%Y-%m-%d %H:%M:%S")
     conn = db()
     rows = conn.execute(
-        "SELECT id FROM listings WHERE is_quick = 1 AND status = 'approved' AND manzil = 'Aniqlanmagan' AND created_at < ?",
+        "SELECT id FROM listings WHERE (source = 'student_group' OR is_quick = 1) AND status = 'approved' AND manzil = 'Aniqlanmagan' AND created_at < ?",
         (threshold,),
     ).fetchall()
     conn.close()

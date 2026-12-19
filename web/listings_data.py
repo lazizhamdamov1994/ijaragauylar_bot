@@ -60,6 +60,7 @@ def get_active_listings():
                   channel_msg_id, price_charged, category, photos
            FROM listings
            WHERE status = 'approved' AND COALESCE(expired,0) = 0
+           AND COALESCE(source,'bot') != 'student_group'
            AND latitude IS NOT NULL AND longitude IS NOT NULL
            ORDER BY (CASE WHEN COALESCE(price_charged,0) > 0 THEN 0 ELSE 1 END) ASC, created_at DESC"""
     ).fetchall()
@@ -99,7 +100,7 @@ def _parse_photos(row_dict):
 
 def get_site_listings(hudud: str = "", xona: str = "", page: int = 1, rental_type: str = "", sort: str = ""):
     conn = db()
-    query = "SELECT * FROM listings WHERE status='approved' AND COALESCE(expired,0)=0"
+    query = "SELECT * FROM listings WHERE status='approved' AND COALESCE(expired,0)=0 AND COALESCE(source,'bot') != 'student_group'"
     params = []
     if hudud:
         # MUHIM: tuman tanlansa, faqat aynan shu nom EMAS, balki unga
@@ -163,7 +164,9 @@ def get_site_listings(hudud: str = "", xona: str = "", page: int = 1, rental_typ
 def get_site_listing(listing_id: int):
     conn = db()
     row = conn.execute(
-        "SELECT * FROM listings WHERE id = ? AND status='approved' AND COALESCE(expired,0)=0", (listing_id,)
+        "SELECT * FROM listings WHERE id = ? AND status='approved' AND COALESCE(expired,0)=0 "
+        "AND COALESCE(source,'bot') != 'student_group'",
+        (listing_id,),
     ).fetchone()
     conn.close()
     if not row:
@@ -176,6 +179,7 @@ def get_related_listings(listing_id: int, hudud_hint: str, limit: int = 3):
     rows = conn.execute(
         """SELECT id, manzil, moljal, xona, narx, photos, price_charged, rental_type, kimlarga, is_quick FROM listings
            WHERE status='approved' AND COALESCE(expired,0)=0 AND id != ?
+           AND COALESCE(source,'bot') != 'student_group'
            AND (manzil LIKE ? OR moljal LIKE ?)
            ORDER BY (CASE WHEN COALESCE(price_charged,0) > 0 THEN 0 ELSE 1 END) ASC, created_at DESC LIMIT ?""",
         (listing_id, f"%{hudud_hint[:15]}%", f"%{hudud_hint[:15]}%", limit),
@@ -187,7 +191,10 @@ def get_related_listings(listing_id: int, hudud_hint: str, limit: int = 3):
 
 def site_stats_summary():
     conn = db()
-    active = conn.execute("SELECT COUNT(*) c FROM listings WHERE status='approved' AND COALESCE(expired,0)=0").fetchone()["c"]
+    active = conn.execute(
+        "SELECT COUNT(*) c FROM listings WHERE status='approved' AND COALESCE(expired,0)=0 "
+        "AND COALESCE(source,'bot') != 'student_group'"
+    ).fetchone()["c"]
     users = conn.execute("SELECT COUNT(*) c FROM users").fetchone()["c"]
     conn.close()
     return {"active": active, "users": users}
