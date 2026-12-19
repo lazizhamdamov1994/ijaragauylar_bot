@@ -85,6 +85,13 @@ def main():
 
     init_db()
     seed_district_aliases()
+    # MUHIM: bot jarayoni oldingi marta to'xtaganda (masalan server qayta
+    # ishga tushganda) guruhga yozilayotgan biror e'lon sessiyasi hali
+    # tugamagan bo'lishi mumkin edi - shu sababli "Aniqlanmagan" manzilli,
+    # yakuniy tekshiruvdan o'tmagan yozuvlar saytda abadiy qolib ketishi
+    # mumkin (izohi: bot/db.py: cleanup_stuck_group_listings()). Har safar
+    # ishga tushganda shunday "yetim" yozuvlarni tozalaymiz.
+    cleanup_stuck_group_listings()
     persistence = PicklePersistence(filepath="bot_persistence.pkl")
     app = (
         Application.builder().token(TOKEN).persistence(persistence)

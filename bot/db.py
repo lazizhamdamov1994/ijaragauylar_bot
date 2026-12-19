@@ -200,6 +200,30 @@ def update_group_draft_listing(listing_id: int, manzil: str, narx: str, xona: st
     conn.close()
 
 
+def cleanup_stuck_group_listings(stale_minutes: int = 10) -> int:
+    """Guruhga yozilayotgan e'lon SESSIYASI hali tugamasdan (odatda 90
+    soniya) bot jarayoni to'xtab qolsa (masalan server qayta ishga
+    tushganda) - on_student_group_message() darhol 'approved' qilib
+    qo'ygan draft (yakuniy manzil tekshiruvi hali o'tmagan,
+    "Aniqlanmagan" holida) saytda ABADIY osilib qolardi, chunki yakuniy
+    tekshiruv/rad etish faqat xotiradagi (restart'da yo'qoladigan)
+    job_queue vaqt-ichidagi hodisa orqali amalga oshadi. Shuning uchun
+    bot HAR ISHGA TUSHGANDA shunday "yetim" qolgan yozuvlarni tozalaydi.
+    stale_minutes - haqiqiy sessiya oynasi (SESSION_WINDOW_SECONDS=90
+    soniya)dan ancha uzoqroq, hali yozilayotgan haqiqiy sessiyani
+    adashtirib yubormaslik uchun. Qaytaradi: tozalangan yozuvlar soni."""
+    threshold = (datetime.now() - timedelta(minutes=stale_minutes)).strftime("%Y-%m-%d %H:%M:%S")
+    conn = db()
+    rows = conn.execute(
+        "SELECT id FROM listings WHERE is_quick = 1 AND status = 'approved' AND manzil = 'Aniqlanmagan' AND created_at < ?",
+        (threshold,),
+    ).fetchall()
+    conn.close()
+    for row in rows:
+        delete_listing_row(row["id"])
+    return len(rows)
+
+
 def get_listing(listing_id: int):
     conn = db()
     row = conn.execute("SELECT * FROM listings WHERE id = ?", (listing_id,)).fetchone()
