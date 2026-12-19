@@ -615,12 +615,31 @@
   .footer-links { display: flex; flex-wrap: wrap; gap: 11px 24px; max-width: 460px; padding-top: 4px; }
   .footer-links a { font-size: 13.5px; font-weight: 600; color: rgba(255,255,255,.62); transition: color .15s var(--ease); }
   .footer-links a:hover { color: #fff; }
-  .footer-bottom { padding: 20px 0 28px; font-size: 12.5px; text-align: center; color: rgba(255,255,255,.38); }
+  .footer-bottom {
+    padding: 20px 0 28px; font-size: 12.5px; color: rgba(255,255,255,.38);
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px 20px;
+  }
+  .footer-legal-links { display: flex; gap: 18px; }
+  .footer-legal-links a { color: rgba(255,255,255,.5); transition: color .15s var(--ease); }
+  .footer-legal-links a:hover { color: #fff; }
   @media (max-width: 640px) {
     footer.site-footer { padding: 40px 0 0; }
     .footer-top { flex-direction: column; gap: 26px; padding-bottom: 26px; }
     .footer-links { gap: 10px 18px; }
+    .footer-bottom { justify-content: center; text-align: center; }
   }
+
+  /* ============ YURIDIK SAHIFALAR (Maxfiylik siyosati / Foydalanish
+     shartlari) - oddiy, o'qish uchun qulay matn sahifasi, boshqa
+     bo'limlar bilan bir xil tokenlardan foydalanadi ============ */
+  .legal-page { max-width: 760px; padding: 48px 0 80px; }
+  .legal-title { font-family: var(--font-display); font-size: clamp(26px, 4vw, 36px); font-weight: 800; letter-spacing: -0.6px; margin-bottom: 8px; }
+  .legal-updated { font-size: 13px; color: var(--muted); margin-bottom: 32px; }
+  .legal-body h2 { font-size: 18px; font-weight: 800; margin: 28px 0 10px; color: var(--ink); }
+  .legal-body p, .legal-body li { font-size: 15px; line-height: 1.75; color: var(--ink-soft); }
+  .legal-body ul { padding-left: 20px; margin-bottom: 4px; }
+  .legal-body li { margin-bottom: 6px; }
+  .legal-body a { color: var(--brand-dark); font-weight: 600; }
 
   .empty-state { text-align: center; padding: 70px 20px; color: var(--muted); }
   .empty-state .icon { color: var(--muted); margin-bottom: 16px; display: flex; justify-content: center; }

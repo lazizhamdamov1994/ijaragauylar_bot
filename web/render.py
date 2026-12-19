@@ -681,7 +681,13 @@ def render_footer(lang: str = DEFAULT_LANG) -> str:
       <a href="/kabinet">{t(lang,'nav_account_label')}</a>
     </nav>
   </div>
-  <div class="wrap footer-bottom">&copy; {year} {SITE_NAME}. {t(lang,'footer_rights')}</div>
+  <div class="wrap footer-bottom">
+    <span>&copy; {year} {SITE_NAME}. {t(lang,'footer_rights')}</span>
+    <nav class="footer-legal-links">
+      <a href="/maxfiylik-siyosati">Maxfiylik siyosati</a>
+      <a href="/foydalanish-shartlari">Foydalanish shartlari</a>
+    </nav>
+  </div>
 </footer>
 <script>
 // Skrolda paydo bo'lish (progressiv yaxshilanish - static/site.css'dagi
