@@ -528,6 +528,11 @@ ADMIN_HTML = """<!DOCTYPE html>
         <div class="panel-sub">Telegram Login orqali saytdan kirgan foydalanuvchilar &middot; jami</div>
         <div class="funnel-row" id="site-signup-row"></div>
       </div>
+      <div class="panel">
+        <h2>\U0001F510 Ro'yxatdan o'tish usuli</h2>
+        <div class="panel-sub">Barcha foydalanuvchilar: qaysi usulda kirgan &middot; jami</div>
+        <div class="funnel-row" id="signup-method-row"></div>
+      </div>
     </div>
   </div>
 
@@ -913,6 +918,12 @@ async function loadStats() {
     <div class="funnel-arrow">\u2192</div>
     <div class="funnel-box"><div class="fb-val">${sig.conversion_rate}%</div><div class="fb-label">Konversiya</div></div>
   `;
+  const sm = s.signup_source_breakdown || {bot: 0, site: 0, google: 0};
+  document.getElementById('signup-method-row').innerHTML = `
+    <div class="funnel-box"><div class="fb-val">${sm.bot}</div><div class="fb-label">\U0001F916 Bot (Telegram)</div></div>
+    <div class="funnel-box"><div class="fb-val">${sm.site}</div><div class="fb-label">\u2708\uFE0F Sayt (Telegram)</div></div>
+    <div class="funnel-box"><div class="fb-val">${sm.google}</div><div class="fb-label">\U0001F7E2 Google</div></div>
+  `;
 
   // Tashriflar KPI
   const v = s.visit_stats;
@@ -1240,6 +1251,9 @@ async function removeExtraAdminAction(userId) {
   loadExtraAdmins();
 }
 
+function signupSourceLabel(src) {
+  return {bot: '\U0001F916 Bot (Telegram)', site: '\u2708\uFE0F Sayt (Telegram)', google: '\U0001F7E2 Google'}[src] || src;
+}
 function riskClass(score) {
   if (score >= 40) return 'hi';
   if (score > 0) return 'mid';
@@ -1457,6 +1471,7 @@ async function showUserCard(userId) {
         <div class="uc-row"><span class="uc-k">user_id</span><span class="uc-v">${u.user_id}</span></div>
         <div class="uc-row"><span class="uc-k">Telefon</span><span class="uc-v">${u.phone || '—'}</span></div>
         <div class="uc-row"><span class="uc-k">Ro'yxatdan o'tgan</span><span class="uc-v">${(u.created_at || '').slice(0, 10) || '—'}</span></div>
+        <div class="uc-row"><span class="uc-k">Kirish usuli</span><span class="uc-v">${signupSourceLabel(u.signup_source)}</span></div>
         <div class="uc-row"><span class="uc-k">Obuna</span><span class="uc-v">${u.subscribed ? '✅ ' + (u.subscription_expire || '').slice(0, 10) + ' gacha' : "❌ yo'q"}</span></div>
         <div class="uc-row"><span class="uc-k">Xavf balli</span><span class="uc-v risk-score ${riskClass(r.score)}">${r.score}</span></div>
         <div class="uc-row"><span class="uc-k">Bergan e'lonlari</span><span class="uc-v">${u.listings_count}</span></div>

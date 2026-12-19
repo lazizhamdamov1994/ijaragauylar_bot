@@ -338,6 +338,14 @@ def api_stats(user: str = Depends(check_auth)):
         "WHERE u.signup_source = 'site' AND s.status = 'approved'"
     ).fetchone()["c"]
 
+    # Foydalanuvchilar NECHA XIL usulda ro'yxatdan o'tgan (bot / sayt-Telegram
+    # / Google) - "kim Telegram orqali, kim Google pochta orqali ro'yxatdan
+    # o'tgan" degan savolga javob beradigan jami hisob.
+    signup_source_rows = conn.execute(
+        "SELECT COALESCE(signup_source,'bot') src, COUNT(*) c FROM users GROUP BY src"
+    ).fetchall()
+    signup_source_counts = {r["src"]: r["c"] for r in signup_source_rows}
+
     conn.close()
 
     return {
@@ -366,6 +374,11 @@ def api_stats(user: str = Depends(check_auth)):
             "total": site_signups_total,
             "with_limit": site_signups_with_limit,
             "conversion_rate": round(site_signups_with_limit / site_signups_total * 100, 1) if site_signups_total else 0,
+        },
+        "signup_source_breakdown": {
+            "bot": signup_source_counts.get("bot", 0),
+            "site": signup_source_counts.get("site", 0),
+            "google": signup_source_counts.get("google", 0),
         },
         "map_stats": {
             "total_views": total_map_views,
@@ -872,6 +885,7 @@ def api_admin_user_card(target_user_id: int, user: str = Depends(check_auth)):
         "full_name": u.get("full_name"),
         "phone": u.get("phone"),
         "created_at": u.get("created_at"),
+        "signup_source": u.get("signup_source") or "bot",
         "subscribed": active,
         "subscription_expire": expire if active else None,
         "risk": risk,
