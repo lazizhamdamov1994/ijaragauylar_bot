@@ -30,6 +30,7 @@ from telegram.error import BadRequest, NetworkError, TimedOut
 from telegram.ext import ContextTypes, ConversationHandler, filters
 
 from common.config import ADMIN_IDS, ADMIN_USERNAME, BOT_TOKEN as TOKEN, CARD_HOLDER, CHANNEL_ID, CHANNEL_USERNAME, DASHBOARD_URL, DB_PATH, DEFAULT_SETTINGS as INITIAL_SETTINGS, MAX_DAILY_LISTINGS, MINI_APP_SHORT_NAME, MOD_DAILY_LISTINGS, STALE_CHECK_DAYS
+from common.districts import detect_district
 
 from bot.constants import *  # noqa: F401,F403
 from bot.db import *  # noqa: F401,F403
@@ -158,8 +159,19 @@ def _caption_header(badges: list) -> str:
     pastdagi Qulayliklar/E'lon matni blockquote'SIZ qoldirilgan)."""
     header = "\U0001F3E0 <b>Ijaraga Uylar Maklersiz</b>"
     if badges:
-        header += "\n<blockquote>" + "  ·  ".join(badges) + "</blockquote>"
+        header += "\n\n<blockquote>" + "  ·  ".join(badges) + "</blockquote>"
     return header
+
+
+def _district_hashtag(manzil: str) -> str:
+    """Manzildan tuman nomini aniqlab, Telegram ichida qidirish uchun
+    hashtag qiladi (masalan "Mirzo Ulug'bek" -> "#MirzoUlugbek") - odamlar
+    kanal ichida tuman nomini qidirsa, shu tumandagi e'lonlar chiqishi
+    uchun. Tuman aniqlanmasa - bo'sh qator (hashtag qo'shilmaydi)."""
+    district = detect_district(manzil)
+    if not district:
+        return ""
+    return "#" + re.sub(r"[^0-9A-Za-z\u0400-\u04FF]", "", district)
 
 
 def build_caption(data: dict, bot_username: str = None, show_phone: bool = False) -> str:
@@ -180,27 +192,47 @@ def build_caption(data: dict, bot_username: str = None, show_phone: bool = False
         "\U0001F4CD <b>Aniq manzil mavjud</b> \u2014 pastdagi \u00abLokatsiya\u00bb tugmasini bosing"
         if data.get("latitude") and data.get("longitude") else ""
     )
-    # MUHIM: sana va kanal havolasi orasida ATAYIN bo'sh qator (admin
-    # shuni aniq so'ragan) - ikkalasi bitta "footer" bloki bo'lsa-da,
-    # vizual jihatdan alohida ajralib tursin.
-    footer = f"\U0001F4C5 {bugun}\n\n\U0001F517 @{CHANNEL_USERNAME} \u2014 uyingizni maklersiz bering va oling!"
     # MUHIM: talabalar guruhiga joylanadigan e'lonlarda telefon raqami
     # tugma ortida YASHIRILMAYDI - to'g'ridan-to'g'ri matnda OCHIQ chiqadi
     # (talabalar guruhiga yozish huquqining o'zi pullik - shuning uchun
     # bu yerda qo'shimcha "raqamni ko'rish" to'sig'i keraksiz).
     phone_line = f"\U0001F4DE <b>Telefon:</b> {esc(data.get('telefon') or '')}" if show_phone else ""
+    hashtag = _district_hashtag(data.get("manzil") or data.get("raw_text") or "")
+    # MUHIM: veb-sayt silkasi FAQAT asosiy kanalga (show_phone=False holat -
+    # talabalar guruhidan farqli) qo'shiladi - talabalar guruhidagi
+    # e'lonlar saytda umuman ko'rsatilmaydi (student_group manbasi saytdan
+    # chiqarib tashlangan), shu sababli u yerga sayt silkasi qo'yish o'lik
+    # havola bo'lib qolardi.
+    site_display = DASHBOARD_URL.replace("https://", "").replace("http://", "")
+    website_line = (
+        f"\U0001F310 {site_display} \u2014 to'liq ma'lumot, xarita va suratlar bilan"
+        if DASHBOARD_URL and not show_phone else ""
+    )
+    # MUHIM: har bir qism orasida ATAYIN bo'sh qator (admin shuni aniq
+    # so'ragan) - sana/hashtag/sayt/kanal havolasi bitta "footer" bloki
+    # bo'lsa-da, vizual jihatdan alohida ajralib tursin.
+    footer_parts = [f"\U0001F4C5 {bugun}"]
+    if hashtag:
+        footer_parts.append(hashtag)
+    if website_line:
+        footer_parts.append(website_line)
+    footer_parts.append(f"\U0001F517 @{CHANNEL_USERNAME} \u2014 uyingizni maklersiz bering va oling!")
+    footer = "\n\n".join(footer_parts)
 
     if data.get("is_quick"):
         # Tezkor rejim: alohida "kimlarga"/"narx"/"manzil" maydoni yo'q -
         # hammasi foydalanuvchi yozgan erkin matn (raw_text) ichida -
         # shuning uchun MUHIM: shu matn hech qachon yashirilmasligi kerak
-        # (manzil/narx ham shu matn ichida bo'lishi mumkin).
+        # (manzil/narx ham shu matn ichida bo'lishi mumkin). Alohida
+        # "E'lon matni" sarlavhasi ATAYIN qo'yilmagan - admin so'ragan
+        # (toza ko'rinish uchun matn to'g'ridan-to'g'ri belgilardan keyin
+        # boshlanadi).
         badges = [b for b in [*_kimlarga_badges(data.get("raw_text")), category_badge, trust_badge] if b]
         header = _caption_header(badges)
         blocks = [header]
         if phone_line:
             blocks.append(phone_line)
-        blocks.append(f"\U0001F4AC <b>E'lon matni</b>\n{esc(data.get('raw_text') or '')}")
+        blocks.append(esc(data.get("raw_text") or ""))
         if location_line:
             blocks.append(location_line)
         blocks.append(footer)
